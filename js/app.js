@@ -1,0 +1,477 @@
+// PSIQUE · Etapa E1: inicio, cifrado, bitácora, Mi consultorio (M01) y Mis preferencias (M17.01).
+import { AlmacenDrive, AlmacenLocal } from './almacen.js';
+import { Boveda } from './boveda.js';
+import { validarFrase, claveValida } from './cripto.js';
+import { GOOGLE_CLIENT_ID, VERSION } from './config.js';
+import { consultorioInicial, preferenciasIniciales, PROXIMAS, DIAS } from './preferencias.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app');
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+let boveda = null;
+let consultorio = null;
+let prefs = null;
+let temporizador = null;
+
+function pintar(html) {
+  app.innerHTML = html;
+  app.focus();
+}
+
+function ocupado(boton, texto) {
+  boton.disabled = true;
+  boton.dataset.t = boton.textContent;
+  boton.textContent = texto;
+  return () => { boton.disabled = false; boton.textContent = boton.dataset.t; };
+}
+
+function estado() {
+  const e = $('#estado');
+  if (!boveda) return;
+  const n = boveda.cola.size;
+  e.className = n ? 'alerta' : '';
+  e.textContent = n
+    ? `Sin conexión: ${n} cambio(s) sin guardar. No cierre la app; se guardarán al volver internet.`
+    : `Guardado en ${boveda.almacen.descripcion}`;
+}
+
+// ---------- Inicio ----------
+function pantallaInicio(error = '') {
+  $('#barra').hidden = true;
+  const sinCliente = !GOOGLE_CLIENT_ID;
+  pintar(`
+    <h1>PSIQUE · Consultorio médico</h1>
+    <p>¿Dónde están sus expedientes?</p>
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+    <div class="caja">
+      <button class="principal" id="ir-drive" ${sinCliente ? 'disabled' : ''}>Google Drive de la cuenta médica</button>
+      <p class="nota">${sinCliente
+        ? 'Aún no está configurado el acceso de Google (paso pendiente de instalación).'
+        : 'Se le pedirá entrar con su cuenta de Google. PSIQUE solo ve la carpeta "PSIQUE" que ella misma crea.'}</p>
+    </div>
+    <div class="caja">
+      <button id="ir-prueba">Modo de prueba</button>
+      <p class="nota">Guarda en este navegador. Úselo solo con datos ficticios.</p>
+    </div>
+    <p class="nota">Versión ${esc(VERSION)}</p>`);
+  $('#ir-drive').onclick = (ev) => conectar(new AlmacenDrive(GOOGLE_CLIENT_ID), ev.target);
+  $('#ir-prueba').onclick = (ev) => conectar(new AlmacenLocal(), ev.target);
+}
+
+async function conectar(almacen, boton) {
+  const listo = ocupado(boton, 'Conectando…');
+  try {
+    await almacen.conectar();
+    boveda = new Boveda(almacen);
+    boveda.alCambiarCola = estado;
+    boveda.usuario = consultorioInicial().profesional.nombre;
+    (await boveda.existe()) ? pantallaAbrir() : pantallaCrear();
+  } catch (e) {
+    listo();
+    pantallaInicio(e.message);
+  }
+}
+
+// ---------- Crear bóveda ----------
+function pantallaCrear() {
+  pintar(`
+    <h1>Crear su frase maestra</h1>
+    <p>La frase maestra cifra sus expedientes en este dispositivo antes de guardarlos. Google guarda archivos que no puede leer.</p>
+    <p class="aviso">Nadie puede recuperar su frase: ni Google ni PSIQUE. En el siguiente paso recibirá una clave de recuperación para imprimir.</p>
+    <form id="f">
+      <label for="f1">Frase maestra (al menos 16 caracteres; p. ej. cuatro palabras que solo usted relacione)</label>
+      <input id="f1" type="password" autocomplete="new-password" required>
+      <label for="f2">Escríbala otra vez</label>
+      <input id="f2" type="password" autocomplete="new-password" required>
+      <div class="fila"><input type="checkbox" id="ver"><label for="ver" style="margin:0;font-weight:400">Mostrar lo que escribo</label></div>
+      <p id="err" class="error" role="alert"></p>
+      <button class="principal">Crear</button>
+    </form>`);
+  $('#ver').onchange = (e) => ['#f1', '#f2'].forEach((s) => ($(s).type = e.target.checked ? 'text' : 'password'));
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const f1 = $('#f1').value, f2 = $('#f2').value;
+    const errores = validarFrase(f1);
+    if (f1 !== f2) errores.push('Las dos frases no coinciden.');
+    if (errores.length) return ($('#err').textContent = errores.join(' '));
+    const listo = ocupado(ev.submitter || $('#f button'), 'Creando… (unos segundos)');
+    try {
+      const clave = await boveda.crear(f1);
+      pantallaClave(clave);
+    } catch (e) {
+      listo();
+      $('#err').textContent = e.message;
+    }
+  };
+}
+
+function hojaClave(clave) {
+  $('#hoja-impresion').innerHTML = `
+    <h1>PSIQUE · Clave de recuperación</h1>
+    <p>Creada el ${esc(new Date().toLocaleString('es-MX'))}</p>
+    <p class="clave">${esc(clave)}</p>
+    <p>Sirve para abrir sus expedientes si olvida la frase maestra y para crear una nueva.</p>
+    <p>Guárdela en un lugar seguro y fuera del consultorio (p. ej. caja fuerte). No la fotografíe ni la guarde en el celular o en Drive.</p>
+    <p>Si pierde la frase maestra y también esta clave, los expedientes no se pueden recuperar.</p>`;
+}
+
+function pantallaClave(clave) {
+  hojaClave(clave);
+  const final = clave.slice(-4);
+  pintar(`
+    <h1>Su clave de recuperación</h1>
+    <p class="clave">${esc(clave)}</p>
+    <p class="aviso">Imprímala y guárdela en un lugar seguro. No volverá a mostrarse.</p>
+    <div class="fila"><button id="imprimir" class="principal">Imprimir</button></div>
+    <form id="f">
+      <label for="conf">Para confirmar, escriba los últimos 4 caracteres de la clave</label>
+      <input id="conf" type="text" autocomplete="off" maxlength="4" style="width:8rem">
+      <p id="err" class="error" role="alert"></p>
+      <button>Ya la guardé, continuar</button>
+    </form>`);
+  $('#imprimir').onclick = () => {
+    try { window.print(); } catch { /* vista previa: impresión no disponible */ }
+  };
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    if ($('#conf').value.trim().toUpperCase() !== final) return ($('#err').textContent = 'No coincide. Revise la clave impresa.');
+    $('#hoja-impresion').innerHTML = '';
+    await entrar();
+  };
+}
+
+// ---------- Abrir ----------
+function pantallaAbrir(error = '') {
+  pintar(`
+    <h1>Abrir expedientes</h1>
+    <form id="f">
+      <label for="fr">Frase maestra</label>
+      <input id="fr" type="password" autocomplete="current-password" required>
+      <p id="err" class="error" role="alert">${esc(error)}</p>
+      <button class="principal">Abrir</button>
+    </form>
+    <p><button id="olvide" type="button">Olvidé mi frase maestra</button></p>`);
+  $('#fr').focus();
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const listo = ocupado($('#f button'), 'Abriendo…');
+    try {
+      await boveda.abrirConFrase($('#fr').value);
+      await entrar();
+    } catch (e) {
+      listo();
+      $('#err').textContent = e.message;
+    }
+  };
+  $('#olvide').onclick = pantallaRecuperar;
+}
+
+function pantallaRecuperar() {
+  pintar(`
+    <h1>Recuperar acceso</h1>
+    <p>Escriba la clave de recuperación impresa y elija una frase maestra nueva. Sus expedientes se conservan.</p>
+    <form id="f">
+      <label for="cl">Clave de recuperación</label>
+      <input id="cl" type="text" autocomplete="off" required placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX">
+      <label for="n1">Frase maestra nueva</label>
+      <input id="n1" type="password" autocomplete="new-password" required>
+      <label for="n2">Escríbala otra vez</label>
+      <input id="n2" type="password" autocomplete="new-password" required>
+      <p id="err" class="error" role="alert"></p>
+      <div class="fila"><button class="principal">Recuperar</button><button type="button" id="volver">Volver</button></div>
+    </form>`);
+  $('#volver').onclick = () => pantallaAbrir();
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const clave = $('#cl').value, n1 = $('#n1').value;
+    const errores = claveValida(clave) ? [] : ['La clave debe tener 32 letras y números.'];
+    errores.push(...validarFrase(n1));
+    if (n1 !== $('#n2').value) errores.push('Las dos frases no coinciden.');
+    if (errores.length) return ($('#err').textContent = errores.join(' '));
+    const listo = ocupado($('#f button'), 'Recuperando…');
+    try {
+      await boveda.abrirConClave(clave);
+      await boveda.cambiarFrase({ clave }, n1);
+      await entrar();
+    } catch (e) {
+      listo();
+      $('#err').textContent = e.message;
+    }
+  };
+}
+
+// ---------- Sesión abierta ----------
+const SECCIONES = [
+  ['inicio', 'Inicio', pantallaResumen],
+  ['consultorio', 'Mi consultorio', pantallaConsultorio],
+  ['preferencias', 'Mis preferencias', pantallaPreferencias],
+  ['bitacora', 'Bitácora', pantallaBitacora],
+  ['seguridad', 'Seguridad', pantallaSeguridad],
+];
+
+async function entrar() {
+  consultorio = (await boveda.cargar('config', 'consultorio')) || consultorioInicial();
+  prefs = { ...preferenciasIniciales(), ...((await boveda.cargar('config', 'preferencias')) || {}) };
+  boveda.usuario = consultorio.profesional.nombre || 'Titular';
+  $('#barra').hidden = false;
+  $('#menu').innerHTML = SECCIONES.map(([id, t]) => `<button type="button" data-ir="${id}">${t}</button>`).join('');
+  $('#menu').onclick = (e) => e.target.dataset.ir && ir(e.target.dataset.ir);
+  $('#btn-cerrar').onclick = () => cerrar();
+  vigilarInactividad();
+  estado();
+  ir('inicio');
+}
+
+function ir(id) {
+  for (const b of $('#menu').children) b.removeAttribute('aria-current');
+  $(`#menu [data-ir="${id}"]`).setAttribute('aria-current', 'page');
+  SECCIONES.find((s) => s[0] === id)[2]();
+}
+
+function cerrar(motivo = '') {
+  if (boveda.cola.size && !motivo && !confirmarSalida()) return;
+  boveda.bloquear();
+  consultorio = prefs = null;
+  clearTimeout(temporizador);
+  $('#barra').hidden = true;
+  pantallaAbrir(motivo);
+}
+
+function confirmarSalida() {
+  // Sin diálogo del navegador: se avisa en la barra y se pide pulsar de nuevo.
+  const b = $('#btn-cerrar');
+  if (b.dataset.confirmar) return true;
+  b.dataset.confirmar = '1';
+  b.textContent = 'Hay cambios sin guardar. Pulse otra vez para cerrar y perderlos';
+  setTimeout(() => { delete b.dataset.confirmar; b.textContent = 'Cerrar expedientes'; }, 6000);
+  return false;
+}
+
+function vigilarInactividad() {
+  clearTimeout(temporizador);
+  if (!boveda?.abierta || !prefs) return;
+  temporizador = setTimeout(() => {
+    if (!boveda?.abierta) return;
+    if (boveda.cola.size) return vigilarInactividad(); // no cerrar con cambios sin guardar
+    cerrar(`Se cerró por ${prefs.bloqueoMinutos} minutos sin uso.`);
+  }, prefs.bloqueoMinutos * 60000);
+}
+['pointerdown', 'keydown', 'scroll'].forEach((t) => document.addEventListener(t, vigilarInactividad, { passive: true }));
+
+addEventListener('online', async () => { if (boveda?.cola.size) await boveda.reintentar(); });
+setInterval(() => boveda?.cola.size && boveda.reintentar(), 30000);
+addEventListener('beforeunload', (e) => { if (boveda?.cola.size) e.preventDefault(); });
+
+async function guardarConfig(id, datos, accion) {
+  const ok = await boveda.guardar('config', id, datos);
+  await boveda.registrar(accion, id);
+  return ok;
+}
+
+function avisoGuardado(ok) {
+  const p = $('#guardado');
+  p.textContent = ok ? 'Guardado.' : 'Sin conexión: se guardará en cuanto vuelva internet.';
+  p.className = ok ? 'nota' : 'error';
+}
+
+// M01.03 Resumen del día (sin nombres de pacientes visibles)
+function pantallaResumen() {
+  const hoy = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  pintar(`
+    <h1>${esc(consultorio.consultorio.nombre)}</h1>
+    <p>${esc(consultorio.profesional.nombre)} · ${esc(hoy)}</p>
+    <div class="rejilla">
+      <div class="caja"><div class="contador">0</div>Citas de hoy<p class="nota">La agenda llega en la etapa E2.</p></div>
+      <div class="caja"><div class="contador">0</div>Pendientes clínicos<p class="nota">Llegan en la etapa E4.</p></div>
+      <div class="caja"><div class="contador">0</div>Pacientes con 6 meses sin consulta<p class="nota">Llega en la etapa E2.</p></div>
+    </div>`);
+}
+
+// M01.01 y M01.02
+function pantallaConsultorio() {
+  const p = consultorio.profesional, c = consultorio.consultorio;
+  const campo = (id, et, tipo = 'text', extra = '') =>
+    `<label for="${id}">${et}</label><input id="${id}" type="${tipo}" value="${esc(p[id])}" ${extra}>`;
+  pintar(`
+    <h1>Mi consultorio</h1>
+    <form id="f">
+      <h2>Información del profesional</h2>
+      ${campo('nombre', 'Nombre')}
+      ${campo('titulo', 'Título')}
+      ${campo('cedula', 'Cédula profesional', 'text', 'inputmode="numeric"')}
+      ${campo('cedulaEspecialidad', 'Cédula de especialidad (pendiente)', 'text', 'inputmode="numeric"')}
+      ${campo('institucion', 'Institución')}
+      ${campo('telefono', 'Teléfono profesional', 'tel')}
+      ${campo('correo', 'Correo profesional', 'email')}
+      <label for="firma">Firma (imagen)</label>
+      ${p.firma ? `<img class="firma" src="${esc(p.firma)}" alt="Firma guardada">` : '<p class="nota">Sin firma cargada.</p>'}
+      <input id="firma" type="file" accept="image/png,image/jpeg">
+      <p class="nota">Se usa en notas y documentos.</p>
+
+      <h2>Información del consultorio</h2>
+      <label for="cnombre">Nombre</label><input id="cnombre" type="text" value="${esc(c.nombre)}">
+      <label>Modalidades</label>
+      <div class="fila">
+        <label style="margin:0;font-weight:400"><input type="checkbox" id="m-pres" ${c.modalidades.presencial ? 'checked' : ''}> Presencial</label>
+        <label style="margin:0;font-weight:400"><input type="checkbox" id="m-video" ${c.modalidades.videollamada ? 'checked' : ''}> Videollamada</label>
+      </div>
+      <label>Horario de atención</label>
+      <table><tbody>${c.horario.map((h, i) => `
+        <tr><td><label style="margin:0;font-weight:400"><input type="checkbox" data-h="${i}" data-k="activo" ${h.activo ? 'checked' : ''}> ${DIAS[i]}</label></td>
+        <td><input type="time" data-h="${i}" data-k="de" value="${esc(h.de)}" aria-label="${DIAS[i]} de"> a
+        <input type="time" data-h="${i}" data-k="a" value="${esc(h.a)}" aria-label="${DIAS[i]} a"></td></tr>`).join('')}
+      </tbody></table>
+      <div class="fila"><button class="principal">Guardar</button><span id="guardado" role="status"></span></div>
+    </form>`);
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    for (const k of ['nombre', 'titulo', 'cedula', 'cedulaEspecialidad', 'institucion', 'telefono', 'correo']) p[k] = $('#' + k).value.trim();
+    const archivo = $('#firma').files[0];
+    if (archivo) {
+      if (archivo.size > 500000) return avisoError('La imagen de la firma debe pesar menos de 500 KB.');
+      p.firma = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(archivo); });
+    }
+    c.nombre = $('#cnombre').value.trim();
+    c.modalidades = { presencial: $('#m-pres').checked, videollamada: $('#m-video').checked };
+    app.querySelectorAll('[data-h]').forEach((el) => {
+      c.horario[el.dataset.h][el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value;
+    });
+    boveda.usuario = p.nombre || 'Titular';
+    const ok = await guardarConfig('consultorio', consultorio, 'Mi consultorio actualizado');
+    pantallaConsultorio();
+    avisoGuardado(ok);
+  };
+}
+
+function avisoError(t) {
+  const p = $('#guardado');
+  p.textContent = t;
+  p.className = 'error';
+}
+
+// M17.01 Mis preferencias
+function pantallaPreferencias() {
+  const s = prefs.servicios;
+  const chk = (id, v, t) => `<label style="margin:0;font-weight:400"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${t}</label>`;
+  pintar(`
+    <h1>Mis preferencias</h1>
+    <form id="f">
+      <h2>Datos profesionales</h2>
+      <p class="nota">Se editan en <button type="button" data-ir2="consultorio">Mi consultorio</button>.</p>
+
+      <h2>Servicios ofrecidos</h2>
+      <p>Consulta de primera vez:</p>
+      <div class="fila">${chk('s-pv-p', s.primeraVez.presencial, 'Presencial')} ${chk('s-pv-v', s.primeraVez.videollamada, 'Videollamada')}</div>
+      <p>Consulta subsecuente:</p>
+      <div class="fila">${chk('s-sub-p', s.subsecuente.presencial, 'Presencial')} ${chk('s-sub-v', s.subsecuente.videollamada, 'Videollamada')}</div>
+
+      <h2>Duración por defecto de las citas (minutos)</h2>
+      <div class="fila">
+        <label for="d-pv" style="margin:0">Primera vez</label><input id="d-pv" type="number" min="10" max="240" step="5" value="${prefs.duraciones.primeraVez}">
+        <label for="d-sub" style="margin:0">Subsecuente</label><input id="d-sub" type="number" min="10" max="240" step="5" value="${prefs.duraciones.subsecuente}">
+      </div>
+
+      <h2>Políticas de atención y cancelación</h2>
+      <label for="pol">Texto que se puede mostrar al paciente</label>
+      <textarea id="pol" placeholder="Ejemplo: tolerancia de 15 minutos; cancelar con 24 horas de anticipación.">${esc(prefs.politicas)}</textarea>
+
+      <h2>Abreviaturas permitidas en la nota</h2>
+      <p class="nota">Todo lo no listado se escribe completo.</p>
+      ${Object.entries(prefs.abreviaturas).map(([g, v], i) => `<label for="ab${i}">${esc(g)}</label><input id="ab${i}" data-ab="${esc(g)}" type="text" value="${esc(v)}">`).join('')}
+
+      <h2>Seguridad</h2>
+      <label for="bloq">Cerrar expedientes tras minutos sin uso</label>
+      <input id="bloq" type="number" min="1" max="60" value="${prefs.bloqueoMinutos}">
+
+      <div class="fila"><button class="principal">Guardar</button><span id="guardado" role="status"></span></div>
+    </form>
+    <h2>Se agregan en etapas siguientes</h2>
+    <ul>${PROXIMAS.map(([t, e]) => `<li>${esc(t)} · ${e}</li>`).join('')}</ul>`);
+  app.querySelector('[data-ir2]').onclick = () => ir('consultorio');
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const num = (id, def) => { const n = parseInt($(id).value, 10); return Number.isFinite(n) && n > 0 ? n : def; };
+    prefs.servicios = {
+      primeraVez: { presencial: $('#s-pv-p').checked, videollamada: $('#s-pv-v').checked },
+      subsecuente: { presencial: $('#s-sub-p').checked, videollamada: $('#s-sub-v').checked },
+    };
+    prefs.duraciones = { primeraVez: num('#d-pv', 90), subsecuente: num('#d-sub', 50) };
+    prefs.politicas = $('#pol').value.trim();
+    app.querySelectorAll('[data-ab]').forEach((el) => (prefs.abreviaturas[el.dataset.ab] = el.value.trim()));
+    prefs.bloqueoMinutos = Math.min(60, num('#bloq', 10));
+    const ok = await guardarConfig('preferencias', prefs, 'Mis preferencias actualizadas');
+    vigilarInactividad();
+    pantallaPreferencias();
+    avisoGuardado(ok);
+  };
+}
+
+// M18.05 Bitácora
+async function pantallaBitacora() {
+  pintar('<h1>Bitácora</h1><p>Cargando…</p>');
+  const entradas = (await boveda.leerBitacora()).reverse();
+  const v = await boveda.verificarBitacora();
+  pintar(`
+    <h1>Bitácora</h1>
+    <p class="${v.integra ? 'nota' : 'error'}">${v.integra
+      ? `Integridad verificada: ${v.total} registros sin alteraciones.`
+      : `Atención: ${esc(v.problema)}`}</p>
+    <table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Sobre</th></tr></thead><tbody>
+    ${entradas.map((e) => `<tr><td>${esc(new Date(e.fecha).toLocaleString('es-MX'))}</td><td>${esc(e.usuario)}</td><td>${esc(e.accion)}</td><td>${esc(e.objeto)}</td></tr>`).join('')}
+    </tbody></table>`);
+}
+
+// Cambiar frase y respaldo cifrado
+function pantallaSeguridad() {
+  pintar(`
+    <h1>Seguridad</h1>
+    <h2>Cambiar frase maestra</h2>
+    <form id="f">
+      <label for="a">Frase actual</label><input id="a" type="password" autocomplete="current-password" required>
+      <label for="n1">Frase nueva</label><input id="n1" type="password" autocomplete="new-password" required>
+      <label for="n2">Escríbala otra vez</label><input id="n2" type="password" autocomplete="new-password" required>
+      <p class="nota">Su clave de recuperación impresa sigue siendo válida.</p>
+      <div class="fila"><button class="principal">Cambiar</button><span id="guardado" role="status"></span></div>
+    </form>
+    <h2>Respaldo</h2>
+    <p>Descarga una copia cifrada de todos sus expedientes. Solo se abre con su frase maestra o su clave de recuperación.</p>
+    <button id="respaldo" type="button">Descargar respaldo cifrado</button>`);
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const n1 = $('#n1').value;
+    const errores = validarFrase(n1);
+    if (n1 !== $('#n2').value) errores.push('Las dos frases no coinciden.');
+    if (errores.length) return avisoError(errores.join(' '));
+    const listo = ocupado($('#f button'), 'Cambiando…');
+    try {
+      await boveda.cambiarFrase({ fraseActual: $('#a').value }, n1);
+      $('#f').reset();
+      avisoGuardado(true);
+    } catch (e) {
+      avisoError(e.message);
+    }
+    listo();
+  };
+  $('#respaldo').onclick = async (ev) => {
+    const listo = ocupado(ev.target, 'Preparando…');
+    try {
+      const al = boveda.almacen;
+      const archivos = {};
+      for (const n of await al.listar('')) archivos[n] = await al.leer(n);
+      for (const [n, t] of boveda.cola) archivos[n] = t;
+      const blob = new Blob([JSON.stringify({ formato: 'psique-respaldo', version: 1, fecha: new Date().toISOString(), archivos })], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `psique-respaldo-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      await boveda.registrar('Respaldo cifrado descargado', 'sistema');
+    } finally {
+      listo();
+    }
+  };
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+pantallaInicio();

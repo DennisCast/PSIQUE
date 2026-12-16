@@ -1,0 +1,34 @@
+/* PSIQUE · Fase 2: estilo funcional y neutro. El diseño visual es Fase 3. */
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111; background: #fff; }
+header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .6rem 1rem; border-bottom: 1px solid #ccc; position: sticky; top: 0; background: #fff; z-index: 1; }
+nav { display: flex; flex-wrap: wrap; gap: .25rem; flex: 1; }
+nav button[aria-current="page"] { font-weight: 700; text-decoration: underline; }
+#estado { font-size: .9rem; }
+#estado.alerta { color: #a40000; font-weight: 700; }
+main { max-width: 52rem; margin: 0 auto; padding: 1rem; }
+h1 { font-size: 1.4rem; } h2 { font-size: 1.15rem; margin-top: 1.6rem; }
+label { display: block; margin: .7rem 0 .2rem; font-weight: 600; }
+input[type=text], input[type=password], input[type=email], input[type=tel], input[type=number], input[type=time], textarea { width: 100%; padding: .5rem; font: inherit; border: 1px solid #888; border-radius: 4px; }
+input[type=number], input[type=time] { width: auto; }
+textarea { min-height: 6rem; }
+button { font: inherit; padding: .45rem .9rem; border: 1px solid #555; border-radius: 4px; background: #f3f3f3; cursor: pointer; }
+button.principal { background: #222; color: #fff; border-color: #222; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.fila { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .8rem 0; }
+.caja { border: 1px solid #bbb; border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+.aviso { border-left: 4px solid #a40000; padding: .5rem .8rem; background: #fff4f4; }
+.nota { color: #444; font-size: .92rem; }
+.error { color: #a40000; font-weight: 600; }
+.clave { font: 700 1.35rem/1.6 ui-monospace, Menlo, monospace; letter-spacing: .05em; word-spacing: .3em; padding: .8rem; border: 2px dashed #222; text-align: center; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+th, td { text-align: left; padding: .35rem .4rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+.contador { font-size: 1.8rem; font-weight: 700; }
+.rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .8rem; }
+img.firma { max-width: 16rem; max-height: 6rem; border: 1px solid #ccc; display: block; margin: .4rem 0; }
+@media (max-width: 600px) { header { position: static; } }
+#hoja-impresion { display: none; }
+@media print {
+  body > *:not(#hoja-impresion) { display: none !important; }
+  #hoja-impresion { display: block; padding: 2cm; }
+}
