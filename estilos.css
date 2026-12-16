@@ -32,3 +32,10 @@ img.firma { max-width: 16rem; max-height: 6rem; border: 1px solid #ccc; display:
   body > *:not(#hoja-impresion) { display: none !important; }
   #hoja-impresion { display: block; padding: 2cm; }
 }
+button.enlace { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+a.boton { display: inline-block; padding: .45rem .9rem; border: 1px solid #555; border-radius: 4px; background: #f3f3f3; color: inherit; text-decoration: none; }
+select { font: inherit; padding: .45rem; border: 1px solid #888; border-radius: 4px; max-width: 100%; }
+input[type=date] { font: inherit; padding: .4rem; border: 1px solid #888; border-radius: 4px; }
+h3 { font-size: 1rem; margin: 1rem 0 .3rem; }
+[hidden] { display: none !important; }
+@media (max-width: 600px) { .stack thead { display: none; } .stack tr { display: block; padding: .4rem 0; border-bottom: 1px solid #ddd; } .stack td { display: block; border: 0; padding: .1rem 0; } }

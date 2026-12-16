@@ -1,30 +1,24 @@
-// PSIQUE · Etapa E1: inicio, cifrado, bitácora, Mi consultorio (M01) y Mis preferencias (M17.01).
+// PSIQUE · Inicio, cifrado, bitácora, Mi consultorio (M01), Mis preferencias (M17.01),
+// Pacientes y expediente (M02) y Agenda (M12).
 import { AlmacenDrive, AlmacenLocal } from './almacen.js';
 import { Boveda } from './boveda.js';
 import { validarFrase, claveValida } from './cripto.js';
 import { GOOGLE_CLIENT_ID, VERSION } from './config.js';
 import { consultorioInicial, preferenciasIniciales, PROXIMAS, DIAS } from './preferencias.js';
+import { $, esc, ctx, pintar, ocupado } from './ui.js';
+import { Pacientes } from './pacientes.js';
+import { Agenda } from './agenda.js';
+import { pantallaPacientes, pantallaExpediente, pantallaFormPaciente } from './vistas-pacientes.js';
+import { pantallaAgenda, pantallaNuevaCita } from './vistas-agenda.js';
+import { hoyISO, fechaLarga } from './fechas.js';
 
-const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app');
-const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 let boveda = null;
 let consultorio = null;
 let prefs = null;
 let temporizador = null;
 
-function pintar(html) {
-  app.innerHTML = html;
-  app.focus();
-}
-
-function ocupado(boton, texto) {
-  boton.disabled = true;
-  boton.dataset.t = boton.textContent;
-  boton.textContent = texto;
-  return () => { boton.disabled = false; boton.textContent = boton.dataset.t; };
-}
 
 function estado() {
   const e = $('#estado');
@@ -204,6 +198,8 @@ function pantallaRecuperar() {
 // ---------- Sesión abierta ----------
 const SECCIONES = [
   ['inicio', 'Inicio', pantallaResumen],
+  ['agenda', 'Agenda', pantallaAgenda],
+  ['pacientes', 'Pacientes', pantallaPacientes],
   ['consultorio', 'Mi consultorio', pantallaConsultorio],
   ['preferencias', 'Mis preferencias', pantallaPreferencias],
   ['bitacora', 'Bitácora', pantallaBitacora],
@@ -214,6 +210,11 @@ async function entrar() {
   consultorio = (await boveda.cargar('config', 'consultorio')) || consultorioInicial();
   prefs = { ...preferenciasIniciales(), ...((await boveda.cargar('config', 'preferencias')) || {}) };
   boveda.usuario = consultorio.profesional.nombre || 'Titular';
+  const pacientes = new Pacientes(boveda);
+  await pacientes.cargar();
+  const agenda = new Agenda(boveda, pacientes);
+  await agenda.cargar();
+  Object.assign(ctx, { boveda, consultorio, prefs, pacientes, agenda, ir });
   $('#barra').hidden = false;
   $('#menu').innerHTML = SECCIONES.map(([id, t]) => `<button type="button" data-ir="${id}">${t}</button>`).join('');
   $('#menu').onclick = (e) => e.target.dataset.ir && ir(e.target.dataset.ir);
@@ -223,16 +224,25 @@ async function entrar() {
   ir('inicio');
 }
 
-function ir(id) {
+// Pantallas internas: se marcan en el menú bajo su sección.
+const INTERNAS = {
+  expediente: ['pacientes', pantallaExpediente],
+  'paciente-form': ['pacientes', pantallaFormPaciente],
+  'nueva-cita': ['agenda', pantallaNuevaCita],
+};
+
+function ir(id, arg) {
+  const [menu, fn] = INTERNAS[id] || [id, SECCIONES.find((s) => s[0] === id)[2]];
   for (const b of $('#menu').children) b.removeAttribute('aria-current');
-  $(`#menu [data-ir="${id}"]`).setAttribute('aria-current', 'page');
-  SECCIONES.find((s) => s[0] === id)[2]();
+  $(`#menu [data-ir="${menu}"]`).setAttribute('aria-current', 'page');
+  fn(arg);
 }
 
 function cerrar(motivo = '') {
   if (boveda.cola.size && !motivo && !confirmarSalida()) return;
   boveda.bloquear();
   consultorio = prefs = null;
+  Object.assign(ctx, { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null });
   clearTimeout(temporizador);
   $('#barra').hidden = true;
   pantallaAbrir(motivo);
@@ -277,15 +287,23 @@ function avisoGuardado(ok) {
 
 // M01.03 Resumen del día (sin nombres de pacientes visibles)
 function pantallaResumen() {
-  const hoy = new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const hoy = hoyISO();
+  const citas = ctx.agenda.delDia(hoy).filter((c) => ['Programada', 'Confirmada'].includes(c.estado));
+  const alertas = ctx.pacientes.sinConsultaReciente(hoy);
+  const prox = citas[0];
   pintar(`
     <h1>${esc(consultorio.consultorio.nombre)}</h1>
-    <p>${esc(consultorio.profesional.nombre)} · ${esc(hoy)}</p>
+    <p>${esc(consultorio.profesional.nombre)} · ${esc(fechaLarga(hoy))}</p>
     <div class="rejilla">
-      <div class="caja"><div class="contador">0</div>Citas de hoy<p class="nota">La agenda llega en la etapa E2.</p></div>
-      <div class="caja"><div class="contador">0</div>Pendientes clínicos<p class="nota">Llegan en la etapa E4.</p></div>
-      <div class="caja"><div class="contador">0</div>Pacientes con 6 meses sin consulta<p class="nota">Llega en la etapa E2.</p></div>
+      <div class="caja"><div class="contador">${citas.length}</div>Citas pendientes hoy
+        <p class="nota">${prox ? `Próxima a las ${esc(prox.hora)} · ${esc(prox.tipo.toLowerCase())} · ${esc(prox.modalidad.toLowerCase())}` : 'Sin citas pendientes.'}</p>
+        <button type="button" data-ir2="agenda">Ver agenda</button></div>
+      <div class="caja"><div class="contador">0</div>Pendientes clínicos<p class="nota">Llegan con las notas (etapa E4).</p></div>
+      <div class="caja"><div class="contador">${alertas.length}</div>Pacientes con 6 meses o más sin consulta
+        <p class="nota">Activos, sin finalización.</p>
+        ${alertas.length ? '<button type="button" data-ir2="pacientes" data-filtro="sin-consulta">Ver cuáles</button>' : ''}</div>
     </div>`);
+  app.querySelectorAll('[data-ir2]').forEach((b) => (b.onclick = () => ir(b.dataset.ir2, b.dataset.filtro ? { filtro: b.dataset.filtro } : undefined)));
 }
 
 // M01.01 y M01.02
