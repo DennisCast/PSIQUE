@@ -1,8 +1,9 @@
 // PSIQUE · Pantallas de Agenda y citas (M12).
-import { $, esc, ctx, pintar, ocupado, opciones, aviso } from './ui.js';
+import { $, $$, esc, ctx, pintar, ocupado, opciones, aviso } from './ui.js';
 import { MODALIDADES, TIPOS, QUIEN_CANCELA, avisosCita, duracionPorDefecto, textoRecordatorio, enlaceWhatsApp } from './agenda.js';
 import { nombreCompleto } from './pacientes.js';
-import { aMinutos, deMinutos, fechaLarga, hoyISO, lunesDe, sumarDias, aFecha } from './fechas.js';
+import { aMinutos, deMinutos, fechaLarga, fechaCorta, hoyISO, lunesDe, sumarDias, aFecha } from './fechas.js';
+import { iniciarHC } from './vistas-hc.js';
 
 let vista = { fecha: hoyISO(), modo: 'dia' };
 
@@ -22,6 +23,7 @@ function tarjetaCita(c) {
       <div>${esc(c.tipo)} · ${esc(c.modalidad)} · ${c.duracion} min · <strong>${esc(c.estado)}</strong>${c.estado === 'Cancelada' ? ` por ${esc(c.cancelaPor.toLowerCase())}${c.motivo ? ` (${esc(c.motivo)})` : ''}` : ''}${c.reprogramaciones ? ` · reprogramada ${c.reprogramaciones}×` : ''}</div>
       ${activa ? `<div class="fila">
         ${c.estado === 'Programada' ? b('Confirmada', 'Confirmar') : ''}
+        ${c.tipo === 'Primera vez' && c.fecha <= hoyISO() ? b('hc', ctx.notas.borradorDeCita(c.id) ? 'Continuar historia clínica' : 'Iniciar historia clínica') : ''}
         ${pasada ? b('Atendida', 'Atendida') + b('Inasistencia', 'Inasistencia') : ''}
         ${b('reprogramar', 'Reprogramar')}
         ${b('cancelar', 'Cancelar')}
@@ -56,7 +58,7 @@ export function pantallaAgenda(arg) {
       return cab + (citas.length ? citas.map(tarjetaCita).join('') : '<p class="nota">Sin citas.</p>');
     }).join('')}</div>
     <h2>Seguimientos pendientes de agendar</h2>
-    <p class="nota">Aquí aparecerá la "próxima cita" indicada en cada nota hasta que se agende (llega con las notas, etapas E3 y E4).</p>`);
+    ${seguimientos()}`);
   const mover = (n) => { vista.fecha = sumarDias(vista.fecha, n * (vista.modo === 'semana' ? 7 : 1)); pantallaAgenda(); };
   $('#ant').onclick = () => mover(-1);
   $('#sig').onclick = () => mover(1);
@@ -65,6 +67,14 @@ export function pantallaAgenda(arg) {
   $('#modo').onclick = () => { vista.modo = vista.modo === 'dia' ? 'semana' : 'dia'; pantallaAgenda(); };
   $('#nueva').onclick = () => ctx.ir('nueva-cita', { fecha: vista.fecha });
   $('#citas').onclick = accionCita;
+  $$('[data-seg]').forEach((x) => (x.onclick = () => ctx.ir('nueva-cita', { pacienteId: x.dataset.seg, fecha: x.dataset.fecha })));
+}
+
+function seguimientos() {
+  const s = ctx.notas.seguimientosPendientes();
+  if (!s.length) return '<p class="nota">Sin seguimientos pendientes. Aquí aparece la "próxima cita" de cada nota firmada hasta que se agende.</p>';
+  return s.map((x) => `<div class="fila"><span>${esc(fechaCorta(x.fecha))} · ${esc(nombre(x.pacienteId))}</span>
+    <button type="button" class="chico" data-seg="${esc(x.pacienteId)}" data-fecha="${esc(x.fecha)}">Agendar</button></div>`).join('');
 }
 
 async function accionCita(e) {
@@ -74,6 +84,7 @@ async function accionCita(e) {
   if (!accion) return;
   const c = ctx.agenda.buscar(id);
   const panel = $(`#panel-${CSS.escape(id)}`);
+  if (accion === 'hc') return iniciarHC(c.pacienteId, c);
   if (['Confirmada', 'Atendida', 'Inasistencia'].includes(accion)) {
     ocupado(t, 'Guardando…');
     await ctx.agenda.cambiarEstado(id, accion);
@@ -219,6 +230,7 @@ export function pantallaNuevaCita(arg = {}) {
     const listo = ocupado($('#f button.principal'), 'Agendando…');
     try {
       const { cita } = await ctx.agenda.crear(datos());
+      await ctx.notas.alAgendar(cita.pacienteId);
       vista = { ...vista, fecha: cita.fecha };
       ctx.ir('agenda');
     } catch (err) {

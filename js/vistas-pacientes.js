@@ -47,6 +47,8 @@ export async function pantallaExpediente(id) {
   if (!p) return pintar('<p class="error">No se encontró el expediente.</p>');
   const r = ctx.pacientes.resumen(id);
   const citas = ctx.agenda.dePaciente(id);
+  const notas = ctx.notas.dePaciente(id);
+  const tieneHC = notas.some((x) => x.tipo === 'Historia clínica');
   const falta = faltantes(p);
   const c = p.contacto, s = p.socio;
   const genero = p.genero === 'Otro' ? p.generoOtro : p.genero;
@@ -102,10 +104,27 @@ export async function pantallaExpediente(id) {
       : '<p class="nota">Sin citas.</p>'}
 
     <h2>Notas</h2>
-    <p class="nota">La historia clínica de primera vez llega en la etapa E3 y las notas subsecuentes en E4.</p>`);
+    ${notas.length ? `<table class="stack"><thead><tr><th>Fecha</th><th>N.º</th><th>Tipo</th><th>Estado</th></tr></thead><tbody>
+      ${notas.map((x) => `<tr><td>${esc(fechaCorta(x.fecha))}</td><td>${x.numero}</td><td><button type="button" class="enlace" data-nota="${esc(x.id)}">${esc(x.tipo)}</button></td><td>${esc(x.estado)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="nota">Sin notas.</p>'}
+    <div class="fila">${tieneHC ? '<span class="nota">La nota subsecuente llega en la etapa E4.</span>' : '<button type="button" id="nueva-hc" class="principal">Nueva historia clínica de primera vez</button>'}</div>`);
+  enlazarNotas(id);
   $('#volver').onclick = () => ctx.ir('pacientes');
   $('#editar').onclick = () => ctx.ir('paciente-form', id);
   $('#cita').onclick = () => ctx.ir('nueva-cita', { pacienteId: id });
+}
+
+function enlazarNotas(id) {
+  $$('[data-nota]').forEach((b) => (b.onclick = () => ctx.ir('nota', b.dataset.nota)));
+  const n = $('#nueva-hc');
+  if (n) n.onclick = async () => {
+    const borrador = ctx.notas.dePaciente(id).find((x) => x.estado === 'Borrador' && x.tipo === 'Historia clínica');
+    if (borrador) return ctx.ir('nota', borrador.id);
+    const cita = ctx.agenda.dePaciente(id).find((c) => c.tipo === 'Primera vez' && ['Programada', 'Confirmada'].includes(c.estado) && c.fecha <= hoyISO());
+    const p = await ctx.pacientes.obtener(id);
+    const nota = await ctx.notas.crearHC(p, { cita });
+    ctx.ir('nota', nota.id);
+  };
 }
 
 // ---------- Registro y edición ----------

@@ -4,7 +4,7 @@ export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // Estado compartido de la sesión abierta.
-export const ctx = { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null, ir: () => {} };
+export const ctx = { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null, notas: null, ir: () => {} };
 
 export function pintar(html) {
   const app = $('#app');

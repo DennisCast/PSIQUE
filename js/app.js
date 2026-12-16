@@ -10,6 +10,8 @@ import { Pacientes } from './pacientes.js';
 import { Agenda } from './agenda.js';
 import { pantallaPacientes, pantallaExpediente, pantallaFormPaciente } from './vistas-pacientes.js';
 import { pantallaAgenda, pantallaNuevaCita } from './vistas-agenda.js';
+import { pantallaHC } from './vistas-hc.js';
+import { Notas } from './notas.js';
 import { hoyISO, fechaLarga } from './fechas.js';
 
 const app = $('#app');
@@ -214,7 +216,9 @@ async function entrar() {
   await pacientes.cargar();
   const agenda = new Agenda(boveda, pacientes);
   await agenda.cargar();
-  Object.assign(ctx, { boveda, consultorio, prefs, pacientes, agenda, ir });
+  const notas = new Notas(boveda, pacientes, agenda);
+  await notas.cargar();
+  Object.assign(ctx, { boveda, consultorio, prefs, pacientes, agenda, notas, ir });
   $('#barra').hidden = false;
   $('#menu').innerHTML = SECCIONES.map(([id, t]) => `<button type="button" data-ir="${id}">${t}</button>`).join('');
   $('#menu').onclick = (e) => e.target.dataset.ir && ir(e.target.dataset.ir);
@@ -229,6 +233,7 @@ const INTERNAS = {
   expediente: ['pacientes', pantallaExpediente],
   'paciente-form': ['pacientes', pantallaFormPaciente],
   'nueva-cita': ['agenda', pantallaNuevaCita],
+  nota: ['pacientes', pantallaHC],
 };
 
 function ir(id, arg) {
@@ -242,7 +247,7 @@ function cerrar(motivo = '') {
   if (boveda.cola.size && !motivo && !confirmarSalida()) return;
   boveda.bloquear();
   consultorio = prefs = null;
-  Object.assign(ctx, { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null });
+  Object.assign(ctx, { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null, notas: null });
   clearTimeout(temporizador);
   $('#barra').hidden = true;
   pantallaAbrir(motivo);
