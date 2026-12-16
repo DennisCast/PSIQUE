@@ -1,6 +1,6 @@
 // PSIQUE · Service worker: guarda solo los archivos del programa para abrir
 // rápido e instalar la app. Nunca guarda expedientes ni respuestas de Google.
-const VERSION = 'psique-e1-0.1.0';
+const VERSION = 'psique-e1-0.1.1';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'manifest.webmanifest', 'icons/icono.svg', 'icons/icono-192.png',
   'js/app.js', 'js/cripto.js', 'js/almacen.js', 'js/boveda.js', 'js/config.js', 'js/preferencias.js'];
 self.addEventListener('install', (e) => {
