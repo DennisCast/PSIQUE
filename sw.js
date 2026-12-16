@@ -1,6 +1,6 @@
 // PSIQUE · Service worker: guarda solo los archivos del programa para abrir
 // rápido e instalar la app. Nunca guarda expedientes ni respuestas de Google.
-const VERSION = 'psique-f2-0.8.0';
+const VERSION = 'psique-f3-0.9.0';
 const ARCHIVOS = ['./', 'index.html', 'estilos.css', 'manifest.webmanifest', 'icons/icono.svg', 'icons/icono-192.png',
   'js/app.js', 'js/cripto.js', 'js/almacen.js', 'js/boveda.js', 'js/config.js', 'js/preferencias.js',
   'js/ui.js', 'js/fechas.js', 'js/pacientes.js', 'js/agenda.js', 'js/vistas-pacientes.js', 'js/vistas-agenda.js',
