@@ -175,7 +175,15 @@ export const MEDIDAS_DEFECTO = [
 ];
 export const MEDIDAS_CATALOGO = [
   'Se envía a psicoterapia individual.', 'Se envía a psicoterapia de pareja.', 'Se envía a psicoterapia familiar.',
-  'Psicoeducación sobre el diagnóstico.', 'Higiene del sueño.', 'Actividad física.', 'Medidas de autocuidado.', 'Intervención con la familia.',
+  'Psicoeducación sobre el diagnóstico.', 'Higiene del sueño.', 'Actividad física.', 'Medidas de autocuidado.', 'Intervención con la familia.', 'Se elabora plan de seguridad con el paciente; se entrega copia.',
   'Se refiere a psicología.', 'Se refiere a neurología.', 'Se refiere a medicina interna.', 'Se refiere a endocrinología.', 'Se refiere a nutrición.',
 ];
 export const PRONOSTICOS = ['bueno', 'reservado', 'malo'];
+
+// M11.03: en la solicitud no se abrevia (DEC-150).
+export const ESTUDIOS_NOMBRE = {
+  QS: 'química sanguínea', BH: 'biometría hemática', PFH: 'pruebas de función hepática', PL: 'perfil de lípidos', PFT: 'perfil tiroideo',
+  ES: 'electrolitos séricos', EGO: 'examen general de orina', HbA1c: 'hemoglobina glucosilada', PRL: 'prolactina', 'Vit D': 'vitamina D',
+  PIE: 'prueba inmunológica de embarazo', ECG: 'electrocardiograma', EEG: 'electroencefalograma', TAC: 'tomografía axial computarizada',
+  RM: 'resonancia magnética', 'Niveles séricos': 'niveles séricos del medicamento', 'Toxicológico en orina': 'examen toxicológico en orina',
+};

@@ -40,16 +40,21 @@ export function preferenciasIniciales() {
     politicas: '',
     abreviaturas: { ...ABREVIATURAS },
     bloqueoMinutos: 10,
+    // M05.01: medicamentos propios además del catálogo inicial. [genérico, mg, forma, vía, grupo, controlado]
+    medicamentos: [],
+    // M07.04.E01 (propuestos; Dennis ajusta). med = genérico o grupo del catálogo.
+    vigilancia: [
+      { med: 'Carbonato de litio', vigilar: ['Niveles séricos', 'PFT', 'QS'], meses: 6 },
+      { med: 'Valproato de magnesio', vigilar: ['PFH', 'BH'], meses: 6 },
+      { med: 'antipsicótico', vigilar: ['QS', 'PL', 'Peso'], meses: 3 },
+    ],
   };
 }
 
-// Se integran a Mis preferencias en etapas siguientes (M17.01).
+// Configurables según M17 que en esta versión quedan con los valores aprobados.
 export const PROXIMAS = [
   ['Plantillas por defecto de historia clínica y subsecuente (M03/M04)', 'E3–E4'],
   ['Opciones rápidas de antecedentes (M03.06)', 'E3'],
   ['Escalas (M03.21)', 'E3'],
-  ['Catálogo de medicamentos (M05.01)', 'E4'],
   ['Estudios por defecto (M03.23)', 'E3'],
-  ['Recordatorios de vigilancia por medicamento (M07.04)', 'E4'],
-  ['Documentos (M11)', 'E5'],
 ];

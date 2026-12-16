@@ -79,7 +79,7 @@ export class Pacientes {
   _resumen(p) {
     const { id, expediente, nombre, apellido1, apellido2, nacimiento, sexo, estado, incorporacion } = p;
     const previo = this.indice.lista.find((x) => x.id === id);
-    return { id, expediente, nombre, apellido1, apellido2, nacimiento, sexo, estado, incorporacion, ultimaConsulta: previo?.ultimaConsulta || '' };
+    return { id, expediente, nombre, apellido1, apellido2, nacimiento, sexo, estado, incorporacion, ultimaConsulta: previo?.ultimaConsulta || '', pendientes: previo?.pendientes || 0, vence: previo?.vence || '' };
   }
 
   async registrar(datos) {
@@ -127,6 +127,18 @@ export class Pacientes {
     if (!r || (r.ultimaConsulta && r.ultimaConsulta >= fecha)) return true;
     r.ultimaConsulta = fecha;
     return this._guardarIndice();
+  }
+
+  // M09.12: caché de pendientes por paciente (el detalle vive en su historial).
+  async ponerPendientes(id, n, vence) {
+    const r = this.indice.lista.find((x) => x.id === id);
+    if (!r || (r.pendientes === n && r.vence === vence)) return true;
+    Object.assign(r, { pendientes: n, vence });
+    return this._guardarIndice();
+  }
+
+  conPendientes(hoy = hoyISO()) {
+    return this.indice.lista.filter((r) => r.estado === 'Activo' && (r.pendientes > 0 || (r.vence && r.vence <= hoy)));
   }
 
   resumen(id) {

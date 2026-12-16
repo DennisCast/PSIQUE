@@ -5,10 +5,13 @@ import {
   pacienteVacio, nombreCompleto, faltantes, fraseIdentificacion, esMenor, errores,
 } from './pacientes.js';
 import { edad, fechaCorta, hoyISO, mesesEntre } from './fechas.js';
+import { iniciarSub, iniciarAlta } from './vistas-hc.js';
+import { panelPendientes } from './vistas-historial.js';
 
 // ---------- Lista y búsqueda ----------
 export function pantallaPacientes(arg = {}) {
   const soloAlerta = arg.filtro === 'sin-consulta';
+  const soloPend = arg.filtro === 'pendientes';
   pintar(`
     <h1>Pacientes</h1>
     <div class="fila">
@@ -16,18 +19,20 @@ export function pantallaPacientes(arg = {}) {
     </div>
     <label for="buscar">Buscar por nombre, apellidos o número de expediente</label>
     <input id="buscar" type="text" autocomplete="off" placeholder="Ejemplo: rivera o 100">
-    ${soloAlerta ? '<p class="nota">Mostrando solo pacientes con 6 meses o más sin consulta. <button type="button" id="quitar">Ver todos</button></p>' : ''}
+    ${soloAlerta || soloPend ? `<p class="nota">Mostrando solo pacientes ${soloPend ? 'con pendientes clínicos' : 'con 6 meses o más sin consulta'}. <button type="button" id="quitar">Ver todos</button></p>` : ''}
     <div id="lista"></div>`);
   const pintarLista = () => {
     const alerta = new Set(ctx.pacientes.sinConsultaReciente().map((r) => r.id));
     let lista = ctx.pacientes.buscar($('#buscar').value);
     if (soloAlerta) lista = lista.filter((r) => alerta.has(r.id));
+    const pend = new Set(ctx.pacientes.conPendientes().map((r) => r.id));
+    if (soloPend) lista = lista.filter((r) => pend.has(r.id));
     $('#lista').innerHTML = lista.length
       ? `<table class="stack"><thead><tr><th>Exp.</th><th>Nombre</th><th>Edad</th><th>Estado</th><th>Última consulta</th></tr></thead><tbody>
         ${lista.map((r) => `<tr><td>${r.expediente}</td>
           <td><button type="button" class="enlace" data-id="${esc(r.id)}">${esc(nombreCompleto(r))}</button></td>
           <td>${edad(r.nacimiento)}</td>
-          <td>${esc(r.estado)}${alerta.has(r.id) ? ' · <strong>6 meses sin consulta</strong>' : ''}</td>
+          <td>${esc(r.estado)}${alerta.has(r.id) ? ' · <strong>6 meses sin consulta</strong>' : ''}${pend.has(r.id) ? ' · <strong>pendientes</strong>' : ''}</td>
           <td>${r.ultimaConsulta ? esc(fechaCorta(r.ultimaConsulta)) : '—'}</td></tr>`).join('')}
         </tbody></table>`
       : `<p class="nota">${ctx.pacientes.indice.lista.length ? 'Sin resultados.' : 'Aún no hay pacientes registrados.'}</p>`;
@@ -37,7 +42,7 @@ export function pantallaPacientes(arg = {}) {
   $('#buscar').focus();
   $('#lista').onclick = (e) => e.target.dataset.id && ctx.ir('expediente', e.target.dataset.id);
   $('#nuevo').onclick = () => ctx.ir('paciente-form');
-  if (soloAlerta) $('#quitar').onclick = () => pantallaPacientes();
+  if (soloAlerta || soloPend) $('#quitar').onclick = () => pantallaPacientes();
 }
 
 // ---------- Expediente ----------
@@ -49,6 +54,8 @@ export async function pantallaExpediente(id) {
   const citas = ctx.agenda.dePaciente(id);
   const notas = ctx.notas.dePaciente(id);
   const tieneHC = notas.some((x) => x.tipo === 'Historia clínica');
+  const hcFirmada = notas.some((x) => x.tipo === 'Historia clínica' && x.estado === 'Firmada');
+  const subBorrador = notas.some((x) => x.tipo === 'Nota subsecuente' && x.estado === 'Borrador');
   const falta = faltantes(p);
   const c = p.contacto, s = p.socio;
   const genero = p.genero === 'Otro' ? p.generoOtro : p.genero;
@@ -107,7 +114,14 @@ export async function pantallaExpediente(id) {
     ${notas.length ? `<table class="stack"><thead><tr><th>Fecha</th><th>N.º</th><th>Tipo</th><th>Estado</th></tr></thead><tbody>
       ${notas.map((x) => `<tr><td>${esc(fechaCorta(x.fecha))}</td><td>${x.numero}</td><td><button type="button" class="enlace" data-nota="${esc(x.id)}">${esc(x.tipo)}</button></td><td>${esc(x.estado)}</td></tr>`).join('')}
       </tbody></table>` : '<p class="nota">Sin notas.</p>'}
-    <div class="fila">${tieneHC ? '<span class="nota">La nota subsecuente llega en la etapa E4.</span>' : '<button type="button" id="nueva-hc" class="principal">Nueva historia clínica de primera vez</button>'}</div>`);
+    <div class="fila">${!hcFirmada
+      ? `<button type="button" id="nueva-hc" class="principal">${tieneHC ? 'Continuar historia clínica' : 'Nueva historia clínica de primera vez'}</button>`
+      : `<button type="button" id="nueva-sub" class="principal">${subBorrador ? 'Continuar nota subsecuente' : 'Nueva nota subsecuente'}</button>
+        <button type="button" id="resumen-long">Resumen longitudinal</button>
+        <button type="button" id="documentos">Documentos</button>
+        ${p.estado === 'Activo' ? '<button type="button" id="nota-alta">Nota de alta o finalización</button>' : ''}`}</div>
+    ${hcFirmada ? '<h2>Pendientes clínicos</h2><div id="pendientes"><p class="nota">Cargando…</p></div>' : ''}`);
+  if (hcFirmada) panelPendientes($('#pendientes'), p);
   enlazarNotas(id);
   $('#volver').onclick = () => ctx.ir('pacientes');
   $('#editar').onclick = () => ctx.ir('paciente-form', id);
@@ -116,6 +130,14 @@ export async function pantallaExpediente(id) {
 
 function enlazarNotas(id) {
   $$('[data-nota]').forEach((b) => (b.onclick = () => ctx.ir('nota', b.dataset.nota)));
+  const on = (sel, fn) => { const b = $(sel); if (b) b.onclick = fn; };
+  on('#nueva-sub', () => {
+    const cita = ctx.agenda.dePaciente(id).find((c) => c.tipo === 'Subsecuente' && ['Programada', 'Confirmada'].includes(c.estado) && c.fecha <= hoyISO());
+    iniciarSub(id, cita);
+  });
+  on('#nota-alta', () => iniciarAlta(id));
+  on('#resumen-long', () => ctx.ir('resumen-long', id));
+  on('#documentos', () => ctx.ir('documentos', id));
   const n = $('#nueva-hc');
   if (n) n.onclick = async () => {
     const borrador = ctx.notas.dePaciente(id).find((x) => x.estado === 'Borrador' && x.tipo === 'Historia clínica');

@@ -12,10 +12,10 @@ export const lista = (xs) => {
   const ultimo = xs[xs.length - 1];
   return `${xs.slice(0, -1).join(', ')} ${/^(i|hi)(?!e)/i.test(ultimo) ? 'e' : 'y'} ${ultimo}`;
 };
-const punto = (t) => { t = (t || '').trim(); return !t ? '' : /[.!?:]$/.test(t) ? t : t + '.'; };
-const sinPunto = (t) => (t || '').trim().replace(/[.\s]+$/, '');
-const minus = (t) => (t && /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
-const mayus = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+export const punto = (t) => { t = (t || '').trim(); return !t ? '' : /[.!?:]$/.test(t) ? t : t + '.'; };
+export const sinPunto = (t) => (t || '').trim().replace(/[.\s]+$/, '');
+export const minus = (t) => (t && /^[A-ZÁÉÍÓÚÑ][a-záéíóúñ]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
+export const mayus = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const fem = (p) => p.sexo === 'Mujer';
 
 // Tipo A (DEC-064): una frase que conserva un espacio vacío no aparece en la nota.
@@ -122,9 +122,9 @@ export function factoresRiesgoAuto(hc) {
   if (pa.plan) f.push('plan suicida actual');
   return f;
 }
-export function factoresRiesgo(hc) {
+export function factoresRiesgo(hc, auto = factoresRiesgoAuto) {
   const r = hc.riesgo;
-  return [...factoresRiesgoAuto(hc).filter((x) => !r.excluidos.includes(x)), ...r.actuales, ...(r.otro.trim() ? [r.otro.trim()] : [])];
+  return [...auto(hc).filter((x) => !r.excluidos.includes(x)), ...r.actuales, ...(r.otro.trim() ? [r.otro.trim()] : [])];
 }
 export const protectores = (hc) => (hc.riesgo.protectores ?? hc.padecimiento.protectores).trim();
 
@@ -170,7 +170,7 @@ export function borradorAnalisis(hc, paciente) {
   ].join(' ');
 }
 
-function espectroSuicida(pa) {
+export function espectroSuicida(pa) {
   const items = [['fantasias', 'fantasías de muerte'], ['ideacion', 'ideación'], ['intencion', 'intención'], ['plan', 'plan']];
   // "fantasías de muerte, ideación, intención y plan suicida"
   const frase = (claves) => {
@@ -376,18 +376,7 @@ export function generarHC(hc, paciente, consultorio) {
   if (esc.length) add('CLINIMETRÍA', [esc.join(' ')]);
 
   // M03.22 Diagnósticos
-  const dx = hc.diagnosticos;
-  const psq = dx.psiquiatricos.filter((d) => d.texto?.trim()).map((d) => `${sinPunto(d.texto)}${d.clasificacion && d.clasificacion !== 'DSM-5-TR' ? ` (${d.clasificacion})` : ''}`);
-  const otra = (dx.otraCondicion ?? otraCondicionAuto(hc)).trim();
-  const estr = (dx.estresores ?? estresoresAuto(hc)).trim();
-  add('DIAGNÓSTICOS', [
-    'Cuenta con los siguientes diagnósticos según DSM-5-TR, CIE-10, CIE-11:',
-    psq.length === 1 ? `• Psiquiátrico: ${psq[0]}.` : psq.length > 1 ? `• Psiquiátricos: ${psq.map((d, i) => `${i + 1}. ${d}.`).join(' ')}` : '',
-    dx.personalidad.trim() && `• Personalidad: ${sinPunto(dx.personalidad)}.`,
-    otra && `• Otra condición médica: ${sinPunto(otra)}.`,
-    estr && `• Estresores: ${sinPunto(estr)}.`,
-    dx.efg && `• EFG: ${dx.efg} puntos.`,
-  ]);
+  add('DIAGNÓSTICOS', lineasDiagnosticos(diagnosticosResueltos(hc)));
 
   // M03.23 Análisis y plan
   const an = hc.analisis;
@@ -415,6 +404,43 @@ export function generarHC(hc, paciente, consultorio) {
     [`Cédula profesional ${pro.cedula}`, pro.institucion, pro.cedulaEspecialidad && `Cédula de especialidad ${pro.cedulaEspecialidad}`].filter(Boolean).join(' · '),
   ] });
   return B;
+}
+
+// Diagnósticos con "otra condición" y "estresores" ya resueltos (sin cálculo automático pendiente).
+export function diagnosticosResueltos(hc) {
+  const dx = hc.diagnosticos;
+  return { ...dx, psiquiatricos: dx.psiquiatricos.map((d) => ({ ...d })), otraCondicion: (dx.otraCondicion ?? otraCondicionAuto(hc)).trim(), estresores: (dx.estresores ?? estresoresAuto(hc)).trim() };
+}
+// M03.22 v2 (DEC-128): mismo formato en historia clínica, subsecuente, resumen y alta.
+export function lineasDiagnosticos(dx) {
+  const psq = dx.psiquiatricos.filter((d) => d.texto?.trim()).map((d) => `${sinPunto(d.texto)}${d.clasificacion && d.clasificacion !== 'DSM-5-TR' ? ` (${d.clasificacion})` : ''}`);
+  const otra = (dx.otraCondicion || '').trim(), estr = (dx.estresores || '').trim();
+  return [
+    'Cuenta con los siguientes diagnósticos según DSM-5-TR, CIE-10, CIE-11:',
+    psq.length === 1 ? `• Psiquiátrico: ${psq[0]}.` : psq.length > 1 ? `• Psiquiátricos: ${psq.map((d, i) => `${i + 1}. ${d}.`).join(' ')}` : '',
+    (dx.personalidad || '').trim() && `• Personalidad: ${sinPunto(dx.personalidad)}.`,
+    otra && `• Otra condición médica: ${sinPunto(otra)}.`,
+    estr && `• Estresores: ${sinPunto(estr)}.`,
+    dx.efg && `• EFG: ${dx.efg} puntos.`,
+  ].filter(Boolean);
+}
+
+// M04.01 bloque 6: antecedentes de relevancia tomados de la salud mental previa.
+export function antecedentesRelevancia(hc) {
+  return ['intentos', 'hospitalizaciones', 'autolesiones', 'violencia', 'legales'].map((k) => {
+    const x = hc.saludMental[k];
+    const t = x.negado ? '' : sinVacios(x.texto).split('\n').map((l) => l.replace(/^\d+\.\s*/, '')).join('; ');
+    const titulo = K.SALUD_MENTAL.find(([c]) => c === k)[1];
+    return t ? `${minus(titulo)}${k === 'intentos' ? ` (${numeroIntentos(hc)})` : ''}: ${sinPunto(t)}` : '';
+  }).filter(Boolean).join('; ');
+}
+
+// Alergias como texto corto: "penicilina (exantema)" o "negadas".
+export function alergiasTexto(hc) {
+  const ap = hc.patologicos;
+  if (!ap.interrogado) return '';
+  const a = ap.alergias.filter((x) => x.sustancia?.trim()).map((x) => `${sinPunto(x.sustancia)}${x.reaccion ? ` (${(x.reaccion === 'Otro' ? x.otra || 'otra reacción' : x.reaccion).toLowerCase()})` : ''}`);
+  return a.length ? a.join('; ') : 'negadas';
 }
 
 export function calcularIMC(peso, talla) {
@@ -505,9 +531,9 @@ export function revisarHC(hc) {
 
 // ---------- salida ----------
 export function aTexto(bloques) {
-  return bloques.map((b) => [b.titulo, ...b.lineas].join('\n')).join('\n\n').replace(/\*\*(.+?)\*\*/g, '$1');
+  return bloques.map((b) => [b.titulo, ...b.lineas].filter(Boolean).join('\n')).join('\n\n').replace(/\*\*(.+?)\*\*/g, '$1');
 }
 export function aHTML(bloques, { esc, firma = '' }) {
   const neg = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  return bloques.map((b) => `<section class="bloque"><h3>${esc(b.titulo)}</h3>${b.lineas.map((l) => `<p>${neg(l)}</p>`).join('')}${b.firma && firma ? `<img class="firma" src="${esc(firma)}" alt="Firma">` : ''}</section>`).join('');
+  return bloques.map((b) => `<section class="bloque">${b.titulo ? `<h3>${esc(b.titulo)}</h3>` : ''}${b.lineas.map((l) => `<p>${neg(l)}</p>`).join('')}${b.firma && firma ? `<img class="firma" src="${esc(firma)}" alt="Firma">` : ''}</section>`).join('');
 }

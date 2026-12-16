@@ -3,7 +3,7 @@ import { $, $$, esc, ctx, pintar, ocupado, opciones, aviso } from './ui.js';
 import { MODALIDADES, TIPOS, QUIEN_CANCELA, avisosCita, duracionPorDefecto, textoRecordatorio, enlaceWhatsApp } from './agenda.js';
 import { nombreCompleto } from './pacientes.js';
 import { aMinutos, deMinutos, fechaLarga, fechaCorta, hoyISO, lunesDe, sumarDias, aFecha } from './fechas.js';
-import { iniciarHC } from './vistas-hc.js';
+import { iniciarHC, iniciarSub } from './vistas-hc.js';
 
 let vista = { fecha: hoyISO(), modo: 'dia' };
 
@@ -24,6 +24,7 @@ function tarjetaCita(c) {
       ${activa ? `<div class="fila">
         ${c.estado === 'Programada' ? b('Confirmada', 'Confirmar') : ''}
         ${c.tipo === 'Primera vez' && c.fecha <= hoyISO() ? b('hc', ctx.notas.borradorDeCita(c.id) ? 'Continuar historia clínica' : 'Iniciar historia clínica') : ''}
+        ${c.tipo === 'Subsecuente' && c.fecha <= hoyISO() ? b('sub', ctx.notas.borradorDeCita(c.id) ? 'Continuar nota subsecuente' : 'Iniciar nota subsecuente') : ''}
         ${pasada ? b('Atendida', 'Atendida') + b('Inasistencia', 'Inasistencia') : ''}
         ${b('reprogramar', 'Reprogramar')}
         ${b('cancelar', 'Cancelar')}
@@ -85,6 +86,11 @@ async function accionCita(e) {
   const c = ctx.agenda.buscar(id);
   const panel = $(`#panel-${CSS.escape(id)}`);
   if (accion === 'hc') return iniciarHC(c.pacienteId, c);
+  if (accion === 'sub') {
+    // Sin historia clínica firmada no hay de dónde precargar: se inicia la historia clínica.
+    const hc = ctx.notas.dePaciente(c.pacienteId).some((n) => n.tipo === 'Historia clínica' && n.estado === 'Firmada');
+    return hc ? iniciarSub(c.pacienteId, c) : iniciarHC(c.pacienteId, c);
+  }
   if (['Confirmada', 'Atendida', 'Inasistencia'].includes(accion)) {
     ocupado(t, 'Guardando…');
     await ctx.agenda.cambiarEstado(id, accion);

@@ -1,6 +1,10 @@
 // PSIQUE · M10 Gestión de notas: borrador → firmada (no editable), adendas,
 // orden cronológico y seguimientos de "próxima cita" (M12.06).
-import { hcVacia, generarHC, aTexto, revisarHC } from './nota-hc.js';
+import { hcVacia, aTexto } from './nota-hc.js';
+import { subVacia } from './nota-sub.js';
+import { altaVacia } from './nota-alta.js';
+import { MODELOS } from './modelos.js';
+import { registrarNota } from './historial.js';
 import { hoyISO } from './fechas.js';
 
 export class Notas {
@@ -8,6 +12,7 @@ export class Notas {
     this.boveda = boveda;
     this.pacientes = pacientes;
     this.agenda = agenda;
+    this.historial = null; // se asigna después (historial.js)
     this.indice = null; // { lista: [ {id, pacienteId, tipo, fecha, estado, numero, citaId} ], seguimientos: [] }
   }
 
@@ -40,18 +45,31 @@ export class Notas {
     return this.indice.lista.filter((n) => n.pacienteId === pacienteId && n.estado !== 'Descartada').length + 1;
   }
 
-  async crearHC(paciente, { cita = null, fecha = hoyISO() } = {}) {
+  async _crear(paciente, tipo, datos, cita) {
     const ahora = new Date().toISOString();
-    const numero = this.siguienteNumero(paciente.id);
-    const nota = {
-      id: globalThis.crypto.randomUUID(), pacienteId: paciente.id, tipo: 'Historia clínica', estado: 'Borrador',
-      datos: hcVacia(paciente, { fecha: cita?.fecha || fecha, cita, numero }), adendas: [], creada: ahora, modificada: ahora,
-    };
+    const nota = { id: globalThis.crypto.randomUUID(), pacienteId: paciente.id, tipo, estado: 'Borrador', datos, adendas: [], creada: ahora, modificada: ahora };
     await this.boveda.guardar('nota', nota.id, nota);
-    this.indice.lista.push({ id: nota.id, pacienteId: paciente.id, tipo: nota.tipo, fecha: nota.datos.consulta.fecha, estado: 'Borrador', numero, citaId: cita?.id || '' });
+    this.indice.lista.push({ id: nota.id, pacienteId: paciente.id, tipo, fecha: datos.consulta.fecha, estado: 'Borrador', numero: datos.consulta.numero, citaId: cita?.id || '' });
     await this._guardarIndice();
     await this.boveda.registrar('Nota creada (borrador)', this._ref(this.indice.lista.at(-1)));
     return nota;
+  }
+
+  crearHC(paciente, { cita = null, fecha = hoyISO() } = {}) {
+    return this._crear(paciente, 'Historia clínica', hcVacia(paciente, { fecha: cita?.fecha || fecha, cita, numero: this.siguienteNumero(paciente.id) }), cita);
+  }
+
+  // M04: se precarga con el historial del paciente.
+  async crearSub(paciente, { cita = null, fecha = hoyISO() } = {}) {
+    const h = await this.historial.obtener(paciente.id, paciente);
+    return this._crear(paciente, 'Nota subsecuente', subVacia(paciente, h, { fecha: cita?.fecha || fecha, cita, numero: this.siguienteNumero(paciente.id) }), cita);
+  }
+
+  // M11.15: nota de alta o finalización.
+  async crearAlta(paciente, { fecha = hoyISO() } = {}) {
+    const h = await this.historial.obtener(paciente.id, paciente);
+    const consultas = this.dePaciente(paciente.id).filter((n) => n.estado === 'Firmada' && n.tipo !== 'Nota de alta').length;
+    return this._crear(paciente, 'Nota de alta', altaVacia(paciente, h, { fecha, numero: this.siguienteNumero(paciente.id), consultas }), null);
   }
 
   obtener(id) {
@@ -78,27 +96,63 @@ export class Notas {
   }
 
   // M10.02: al firmar se congela el texto. Devuelve { ok, errores }.
-  async firmar(nota, paciente, consultorio) {
+  // opciones: { reglas, catalogo } para recalcular pendientes (M09.12, M07.04).
+  async firmar(nota, paciente, consultorio, opciones = {}) {
     if (nota.estado !== 'Borrador') throw new Error('La nota ya está firmada.');
-    const { errores } = revisarHC(nota.datos);
+    const M = MODELOS[nota.tipo];
+    const { errores } = M.revisar(nota.datos);
     if (errores.length) return { ok: false, errores };
-    const bloques = generarHC(nota.datos, paciente, consultorio);
+    const h = this.historial ? await this.historial.obtener(nota.pacienteId, paciente) : null;
+    const bloques = M.generar(nota.datos, paciente, consultorio);
     const ahora = new Date().toISOString();
     Object.assign(nota, { estado: 'Firmada', firmada: ahora, modificada: ahora, bloques, texto: aTexto(bloques), firmaImagen: consultorio.profesional.firma || '' });
     let ok = await this.boveda.guardar('nota', nota.id, nota);
+    const d = nota.datos, co = d.consulta;
     const r = this.indice.lista.find((x) => x.id === nota.id);
-    Object.assign(r, { estado: 'Firmada', firmada: ahora });
-    const co = nota.datos.consulta;
-    if (nota.datos.cierre.proximaCita) {
-      this.indice.seguimientos.push({ id: globalThis.crypto.randomUUID(), pacienteId: nota.pacienteId, fecha: nota.datos.cierre.proximaCita, notaId: nota.id, estado: 'Pendiente' });
+    // Datos mínimos para estadísticas (M15) sin abrir cada nota.
+    Object.assign(r, {
+      estado: 'Firmada', firmada: ahora, modalidad: co.modalidad || '', riesgo: d.riesgo?.nivel || '',
+      dx: (d.diagnosticos?.psiquiatricos || []).map((x) => (x.texto || '').trim().toLowerCase()).filter(Boolean),
+    });
+    if (d.cierre?.proximaCita) {
+      this.indice.seguimientos.push({ id: globalThis.crypto.randomUUID(), pacienteId: nota.pacienteId, fecha: d.cierre.proximaCita, notaId: nota.id, estado: 'Pendiente' });
     }
     ok = (await this._guardarIndice()) && ok;
     await this.boveda.registrar('Nota firmada', this._ref(r));
+    if (h) {
+      registrarNota(h, nota, paciente);
+      ok = (await this.historial.guardar(nota.pacienteId, h, { paciente, ...opciones })) && ok;
+    }
+    if (nota.tipo === 'Nota de alta') {
+      // M11.15: al firmarse, el expediente pasa a "Atención finalizada" con su motivo.
+      await this.pacientes.actualizar(paciente.id, { estado: 'Atención finalizada', motivoFin: d.motivo, motivoFinOtro: d.motivoOtro || '' }, 'Atención finalizada por nota de alta');
+      this.indice.seguimientos.filter((x) => x.pacienteId === paciente.id && x.estado === 'Pendiente').forEach((x) => (x.estado = 'Cerrado'));
+      await this._guardarIndice();
+      return { ok: true, guardado: ok };
+    }
     ok = (await this.pacientes.marcarConsulta(nota.pacienteId, co.fecha)) && ok;
     if (paciente.estado !== 'Activo') await this.pacientes.actualizar(paciente.id, { estado: 'Activo' }, 'Expediente reactivado por nueva consulta'); // M02.05.R01
     const c = co.citaId && this.agenda.buscar(co.citaId);
     if (c && ['Programada', 'Confirmada'].includes(c.estado)) await this.agenda.cambiarEstado(c.id, 'Atendida');
     return { ok: true, guardado: ok };
+  }
+
+  // Notas firmadas antes de E6 no tienen modalidad, riesgo ni diagnósticos en el índice.
+  async completarIndice() {
+    const faltan = this.indice.lista.filter((r) => r.estado === 'Firmada' && r.modalidad === undefined);
+    if (!faltan.length) return true;
+    for (const r of faltan) {
+      const n = await this.obtener(r.id);
+      const d = n?.datos || {};
+      Object.assign(r, { modalidad: d.consulta?.modalidad || '', riesgo: d.riesgo?.nivel || '',
+        dx: (d.diagnosticos?.psiquiatricos || []).map((x) => (x.texto || '').trim().toLowerCase()).filter(Boolean) });
+    }
+    return this._guardarIndice();
+  }
+
+  // M10: todas las notas en borrador (para no dejar notas sin firmar).
+  borradores() {
+    return this.indice.lista.filter((n) => n.estado === 'Borrador').sort((a, b) => a.fecha.localeCompare(b.fecha));
   }
 
   // M10.04: corrección con fecha y motivo; lo original se conserva.

@@ -12,6 +12,11 @@ import { pantallaPacientes, pantallaExpediente, pantallaFormPaciente } from './v
 import { pantallaAgenda, pantallaNuevaCita } from './vistas-agenda.js';
 import { pantallaHC } from './vistas-hc.js';
 import { Notas } from './notas.js';
+import { Historial } from './historial.js';
+import * as K from './catalogos.js';
+import { pantallaResumenLongitudinal } from './vistas-historial.js';
+import { pantallaDocumentos } from './vistas-documentos.js';
+import { pantallaEstadisticas, pantallaNotas } from './vistas-estadisticas.js';
 import { hoyISO, fechaLarga } from './fechas.js';
 
 const app = $('#app');
@@ -202,6 +207,8 @@ const SECCIONES = [
   ['inicio', 'Inicio', pantallaResumen],
   ['agenda', 'Agenda', pantallaAgenda],
   ['pacientes', 'Pacientes', pantallaPacientes],
+  ['notas', 'Notas', pantallaNotas],
+  ['estadisticas', 'Estadísticas', pantallaEstadisticas],
   ['consultorio', 'Mi consultorio', pantallaConsultorio],
   ['preferencias', 'Mis preferencias', pantallaPreferencias],
   ['bitacora', 'Bitácora', pantallaBitacora],
@@ -218,7 +225,9 @@ async function entrar() {
   await agenda.cargar();
   const notas = new Notas(boveda, pacientes, agenda);
   await notas.cargar();
-  Object.assign(ctx, { boveda, consultorio, prefs, pacientes, agenda, notas, ir });
+  const historial = new Historial(boveda, pacientes, notas);
+  notas.historial = historial;
+  Object.assign(ctx, { boveda, consultorio, prefs, pacientes, agenda, notas, historial, ir });
   $('#barra').hidden = false;
   $('#menu').innerHTML = SECCIONES.map(([id, t]) => `<button type="button" data-ir="${id}">${t}</button>`).join('');
   $('#menu').onclick = (e) => e.target.dataset.ir && ir(e.target.dataset.ir);
@@ -234,6 +243,8 @@ const INTERNAS = {
   'paciente-form': ['pacientes', pantallaFormPaciente],
   'nueva-cita': ['agenda', pantallaNuevaCita],
   nota: ['pacientes', pantallaHC],
+  'resumen-long': ['pacientes', pantallaResumenLongitudinal],
+  documentos: ['pacientes', pantallaDocumentos],
 };
 
 function ir(id, arg) {
@@ -247,7 +258,7 @@ function cerrar(motivo = '') {
   if (boveda.cola.size && !motivo && !confirmarSalida()) return;
   boveda.bloquear();
   consultorio = prefs = null;
-  Object.assign(ctx, { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null, notas: null });
+  Object.assign(ctx, { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null, notas: null, historial: null });
   clearTimeout(temporizador);
   $('#barra').hidden = true;
   pantallaAbrir(motivo);
@@ -295,6 +306,8 @@ function pantallaResumen() {
   const hoy = hoyISO();
   const citas = ctx.agenda.delDia(hoy).filter((c) => ['Programada', 'Confirmada'].includes(c.estado));
   const alertas = ctx.pacientes.sinConsultaReciente(hoy);
+  const pend = ctx.pacientes.conPendientes(hoy);
+  const borradores = ctx.notas.borradores();
   const prox = citas[0];
   pintar(`
     <h1>${esc(consultorio.consultorio.nombre)}</h1>
@@ -303,7 +316,12 @@ function pantallaResumen() {
       <div class="caja"><div class="contador">${citas.length}</div>Citas pendientes hoy
         <p class="nota">${prox ? `Próxima a las ${esc(prox.hora)} · ${esc(prox.tipo.toLowerCase())} · ${esc(prox.modalidad.toLowerCase())}` : 'Sin citas pendientes.'}</p>
         <button type="button" data-ir2="agenda">Ver agenda</button></div>
-      <div class="caja"><div class="contador">0</div>Pendientes clínicos<p class="nota">Llegan con las notas (etapa E4).</p></div>
+      <div class="caja"><div class="contador">${pend.length}</div>Pacientes con pendientes clínicos
+        <p class="nota">Estudios sin resultado, vigilancia de medicamentos, tutor legal o pendientes manuales.</p>
+        ${pend.length ? '<button type="button" data-ir2="pacientes" data-filtro="pendientes">Ver cuáles</button>' : ''}</div>
+      <div class="caja"><div class="contador">${borradores.length}</div>Notas en borrador
+        <p class="nota">Notas iniciadas que aún no se firman.</p>
+        ${borradores.length ? '<button type="button" data-ir2="notas">Ver notas</button>' : ''}</div>
       <div class="caja"><div class="contador">${alertas.length}</div>Pacientes con 6 meses o más sin consulta
         <p class="nota">Activos, sin finalización.</p>
         ${alertas.length ? '<button type="button" data-ir2="pacientes" data-filtro="sin-consulta">Ver cuáles</button>' : ''}</div>
@@ -403,15 +421,31 @@ function pantallaPreferencias() {
       <p class="nota">Todo lo no listado se escribe completo.</p>
       ${Object.entries(prefs.abreviaturas).map(([g, v], i) => `<label for="ab${i}">${esc(g)}</label><input id="ab${i}" data-ab="${esc(g)}" type="text" value="${esc(v)}">`).join('')}
 
+      <h2>Mis medicamentos</h2>
+      <p class="nota">Se suman al catálogo inicial (${K.MEDICAMENTOS.length} psicofármacos comunes). Marque "Controlado" para que su receta salga aparte y con diagnóstico.</p>
+      <div id="meds-propios">${(prefs.medicamentos || []).map(filaMed).join('')}</div>
+      <button type="button" class="chico" id="add-med">Agregar medicamento</button>
+      <details><summary>Ver catálogo inicial</summary><p class="nota">${esc(K.MEDICAMENTOS.map(([g, mg, , , gr, c]) => `${g} ${mg} mg (${gr}${c ? ', controlado' : ''})`).join(' · '))}</p></details>
+
+      <h2>Recordatorios de vigilancia por medicamento</h2>
+      <p class="nota">Usted define qué vigilar y cada cuánto; PSIQUE avisa en la nota subsecuente y en Pendientes cuando toca. Medicamento = nombre genérico o grupo (${esc(GRUPOS.join(', '))}). Qué vigilar = abreviaturas de estudios (${esc(K.ESTUDIOS.filter(([, a]) => a).map(([, a]) => a).join(', '))}) o Peso. Sin valor normativo.</p>
+      <datalist id="vig-med">${[...GRUPOS, ...K.MEDICAMENTOS.map(([g]) => g), ...(prefs.medicamentos || []).map(([g]) => g)].map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+      <div id="vigilancia">${(prefs.vigilancia || []).map(filaVig).join('')}</div>
+      <button type="button" class="chico" id="add-vig">Agregar recordatorio</button>
+
       <h2>Seguridad</h2>
       <label for="bloq">Cerrar expedientes tras minutos sin uso</label>
       <input id="bloq" type="number" min="1" max="60" value="${prefs.bloqueoMinutos}">
 
       <div class="fila"><button class="principal">Guardar</button><span id="guardado" role="status"></span></div>
     </form>
-    <h2>Se agregan en etapas siguientes</h2>
-    <ul>${PROXIMAS.map(([t, e]) => `<li>${esc(t)} · ${e}</li>`).join('')}</ul>`);
+    <h2>Todavía fijos en esta versión</h2>
+    <p class="nota">Ya funcionan con los valores aprobados en la especificación; editarlos desde aquí queda para una versión posterior.</p>
+    <ul>${PROXIMAS.map(([t]) => `<li>${esc(t)}</li>`).join('')}</ul>`);
   app.querySelector('[data-ir2]').onclick = () => ir('consultorio');
+  $('#add-med').onclick = () => $('#meds-propios').insertAdjacentHTML('beforeend', filaMed(['', '', 'tabletas', 'oral', 'otro', false]));
+  $('#add-vig').onclick = () => $('#vigilancia').insertAdjacentHTML('beforeend', filaVig({ med: '', vigilar: [], meses: 6 }));
+  $('#f').addEventListener('click', (e) => { if (e.target.dataset.quitarFila) e.target.closest('.item').remove(); });
   $('#f').onsubmit = async (ev) => {
     ev.preventDefault();
     const num = (id, def) => { const n = parseInt($(id).value, 10); return Number.isFinite(n) && n > 0 ? n : def; };
@@ -423,11 +457,36 @@ function pantallaPreferencias() {
     prefs.politicas = $('#pol').value.trim();
     app.querySelectorAll('[data-ab]').forEach((el) => (prefs.abreviaturas[el.dataset.ab] = el.value.trim()));
     prefs.bloqueoMinutos = Math.min(60, num('#bloq', 10));
+    prefs.medicamentos = [...app.querySelectorAll('#meds-propios .item')].map((f) => {
+      const v = (k) => f.querySelector(`[data-m="${k}"]`);
+      return [v('g').value.trim(), v('mg').value.trim(), v('forma').value, v('via').value, v('grupo').value, v('ctl').checked];
+    }).filter(([g]) => g);
+    prefs.vigilancia = [...app.querySelectorAll('#vigilancia .item')].map((f) => {
+      const v = (k) => f.querySelector(`[data-v="${k}"]`).value.trim();
+      return { med: v('med'), vigilar: v('vigilar').split(/\s*,\s*/).filter(Boolean), meses: parseInt(v('meses'), 10) || 0 };
+    }).filter((r) => r.med && r.vigilar.length && r.meses > 0);
     const ok = await guardarConfig('preferencias', prefs, 'Mis preferencias actualizadas');
     vigilarInactividad();
     pantallaPreferencias();
     avisoGuardado(ok);
   };
+}
+
+const GRUPOS = ['antidepresivo', 'antipsicótico', 'estabilizador del ánimo', 'ansiolítico o hipnótico', 'estimulante', 'otro'];
+const sel2 = (k, ops, v) => `<select data-m="${k}">${ops.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+function filaMed([g, mg, forma, via, grupo, ctl]) {
+  return `<div class="item fila"><label class="corto crece">Genérico <input type="text" data-m="g" value="${esc(g)}"></label>
+    <label class="corto">mg <input type="text" data-m="mg" value="${esc(mg)}" style="width:5rem"></label>
+    <label class="corto">Forma ${sel2('forma', K.FORMAS, forma)}</label><label class="corto">Vía ${sel2('via', K.VIAS, via)}</label>
+    <label class="corto">Grupo ${sel2('grupo', GRUPOS, grupo)}</label>
+    <label class="chk"><input type="checkbox" data-m="ctl" ${ctl ? 'checked' : ''}> Controlado</label>
+    <button type="button" class="chico" data-quitar-fila="1">Quitar</button></div>`;
+}
+function filaVig(r) {
+  return `<div class="item fila"><label class="corto crece">Medicamento o grupo <input type="text" list="vig-med" data-v="med" value="${esc(r.med)}"></label>
+    <label class="corto crece">Qué vigilar (separado por comas) <input type="text" data-v="vigilar" value="${esc(r.vigilar.join(', '))}"></label>
+    <label class="corto">Cada (meses) <input type="number" min="1" max="36" data-v="meses" value="${esc(r.meses)}"></label>
+    <button type="button" class="chico" data-quitar-fila="1">Quitar</button></div>`;
 }
 
 // M18.05 Bitácora

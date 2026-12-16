@@ -4,7 +4,11 @@ import { $, $$, esc, ctx, pintar, ocupado, opciones } from './ui.js';
 import * as K from './catalogos.js';
 import * as H from './nota-hc.js';
 import { nombreCompleto, esMenor } from './pacientes.js';
-import { hoyISO } from './fechas.js';
+import { hoyISO, fechaCorta } from './fechas.js';
+import * as S from './nota-sub.js';
+import * as A from './nota-alta.js';
+import { pendientes, textoClinimetria } from './historial.js';
+import { MOTIVOS_FIN } from './pacientes.js';
 
 // ---------- acceso por ruta "a.b.c" ----------
 const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
@@ -261,7 +265,7 @@ function secEM() {
 }
 
 function secRiesgo() {
-  const auto = H.factoresRiesgoAuto(estado.hc);
+  const auto = estado.M.factoresAuto(estado.hc);
   const r = estado.hc.riesgo;
   return `<p>Factores de riesgo tomados de lo capturado (desmarque los que no apliquen):</p>
     ${auto.length ? grupo('riesgo.excluidos', auto, { inverso: true }) : '<p class="nota">Ninguno detectado en lo capturado.</p>'}
@@ -327,10 +331,11 @@ function secDiagnosticos() {
     ${gaf ? `<p class="nota">${esc(gaf[0])}: ${esc(gaf[1])}</p>` : ''}`;
 }
 
-function secAnalisis() {
-  const an = estado.hc.analisis, md = an.medidas;
-  const sol = H.estudiosSolicitados(estado.hc, estado.paciente);
-  const cat = [...K.MEDICAMENTOS, ...(ctx.prefs.medicamentos || [])];
+export const catalogoMeds = () => [...K.MEDICAMENTOS, ...(ctx.prefs?.medicamentos || [])];
+
+function medsUI({ motivo = false } = {}) {
+  const an = estado.hc.analisis;
+  const cat = catalogoMeds();
   const meds = an.meds.map((m, i) => {
     const a = (k) => `data-l="analisis.meds" data-i="${i}" data-k="${k}"`;
     const s = (k, ops, r = false) => `<select ${a(k)} ${r ? 'data-r="1"' : ''}>${ops.map((o) => `<option ${m[k] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
@@ -345,19 +350,27 @@ function secAnalisis() {
       ${m.prn ? `<div class="fila"><label class="corto crece">En caso de <input type="text" ${a('prnMotivo')} value="${esc(m.prnMotivo || '')}" placeholder="insomnio"></label><label class="corto">Máximo al día <input type="text" ${a('prnMax')} value="${esc(m.prnMax || '')}" style="width:5rem"></label></div>` : ''}
       <div class="fila"><label class="corto crece">Indicación especial <input type="text" ${a('indicacion')} value="${esc(m.indicacion || '')}" placeholder="aumentar a 1-0-0 en 7 días"></label>
       <label class="corto crece">Objetivo (opcional, no sale en la nota) <input type="text" ${a('objetivo')} value="${esc(m.objetivo || '')}" placeholder="para insomnio"></label></div>
+      ${motivo && ['aumenta', 'disminuye', 'suspende'].includes(m.estado) ? `<label class="corto crece">Motivo del cambio (solo para el resumen longitudinal) <input type="text" ${a('motivoCambio')} value="${esc(m.motivoCambio || '')}" placeholder="respuesta parcial"></label>` : ''}
       <p class="nota">En la nota: ${esc(m.generico ? H.textoMedicamento(m) : '—')}</p>
       <button type="button" class="chico" data-del="analisis.meds" data-i="${i}">Quitar</button></div>`;
   }).join('');
-  const nuevoMed = { generico: '', concentracion: '', unidad: 'mg', forma: 'tabletas', via: 'oral', m: '1', t: '0', n: '0', estado: 'inicia', prn: false, prnMotivo: '', prnMax: '', indicacion: '', objetivo: '' };
+  const nuevoMed = { generico: '', concentracion: '', unidad: 'mg', forma: 'tabletas', via: 'oral', m: '1', t: '0', n: '0', estado: 'inicia', prn: false, prnMotivo: '', prnMax: '', indicacion: '', objetivo: '', motivoCambio: '' };
+  return `<datalist id="med-sug">${cat.map(([g, mg]) => `<option value="${esc(g)}">${esc(`${g} ${mg} mg`)}</option>`).join('')}</datalist>
+    ${meds}<button type="button" class="chico" data-add="analisis.meds" data-nuevo='${esc(JSON.stringify(nuevoMed))}'>Agregar medicamento</button>`;
+}
+
+function secAnalisis() {
+  const an = estado.hc.analisis, md = an.medidas;
+  const sol = estado.M.solicitados(estado.hc, estado.paciente);
   return `${H.alertaEmbarazo(estado.hc) ? '<p class="aviso"><strong>Alerta:</strong> embarazo o lactancia registrados. Considérelo en la elección de medicamentos.</p>' : ''}
     <div class="fila"><button type="button" id="borrador" class="chico">${an.texto.trim() ? 'Reemplazar con borrador de lo capturado' : 'Generar borrador con lo capturado'}</button></div>
     ${area('analisis.texto', 'Análisis (un párrafo; las frases con ___ no entran a la nota)', { alto: 8 })}
     <h4>Tratamiento farmacológico</h4>
-    <datalist id="med-sug">${cat.map(([g, mg]) => `<option value="${esc(g)}">${esc(`${g} ${mg} mg`)}</option>`).join('')}</datalist>
-    ${meds}<button type="button" class="chico" data-add="analisis.meds" data-nuevo='${esc(JSON.stringify(nuevoMed))}'>Agregar medicamento</button>
+    ${estado.nota.tipo === 'Nota subsecuente' ? '<p class="nota">Precargado de la última consulta con "(continúa)". Cambie el estado si aumenta, disminuye o suspende.</p>' : ''}
+    ${medsUI({ motivo: estado.nota.tipo === 'Nota subsecuente' })}
     <h4>Medidas adicionales</h4>
-    ${chk('analisis.medidas.estudios', `Se solicitan estudios de laboratorio (${sol.join(', ')})`, { r: true })}
-    ${md.estudios ? `<div class="fila">${sol.map((e) => `<button type="button" class="chico" data-quitar-est="${esc(e)}">Quitar ${esc(e)}</button>`).join('')}
+    ${chk('analisis.medidas.estudios', `Se solicitan estudios de laboratorio${sol.length ? ` (${sol.join(', ')})` : ''}`, { r: true })}
+    ${md.estudios ? `<div class="fila">${sol.length ? '' : '<span class="nota">Elija los estudios:</span>'}${sol.map((e) => `<button type="button" class="chico" data-quitar-est="${esc(e)}">Quitar ${esc(e)}</button>`).join('')}
       <select id="agregar-est" aria-label="Agregar estudio"><option value="">Agregar estudio…</option>${['QS', 'BH', 'PFH', 'PL', 'PFT', 'ES', 'EGO', 'HbA1c', 'PRL', 'Vit D', 'PIE', 'ECG', 'EEG', 'TAC', 'RM'].filter((x) => !sol.includes(x)).map((x) => `<option>${x}</option>`).join('')}</select></div>` : ''}
     ${K.MEDIDAS_DEFECTO.map(([k, t]) => chk(`analisis.medidas.${k}`, t)).join('')}
     <p>Agregar del catálogo:</p><div class="fila">${K.MEDIDAS_CATALOGO.map((t) => `<button type="button" class="chico" data-medida="${esc(t)}">${esc(t.replace(/\.$/, ''))}</button>`).join('')}</div>
@@ -378,7 +391,12 @@ export async function pantallaHC(notaId) {
   const nota = await ctx.notas.obtener(notaId);
   const paciente = await ctx.pacientes.obtener(nota.pacienteId);
   if (nota.estado === 'Firmada') return pantallaNotaFirmada(nota, paciente);
-  estado = { nota, paciente, hc: nota.datos, abiertas: new Set(['consulta', 'motivo']), timer: null, modo: 'editar', guardado: '' };
+  const M = MODELOS_VISTA[nota.tipo];
+  estado = { nota, paciente, hc: nota.datos, M, abiertas: new Set(M.abiertas), timer: null, modo: 'editar', guardado: '', pend: [] };
+  if (nota.tipo === 'Nota subsecuente') {
+    const h = await ctx.historial.obtener(paciente.id, paciente);
+    estado.pend = pendientes(h, { paciente, reglas: ctx.prefs.vigilancia, catalogo: catalogoMeds() }).lista;
+  }
   dibujar();
 }
 
@@ -405,15 +423,134 @@ const SECCIONES = [
   ['cierre', 'Pronóstico y cierre', secPronosticoCierre],
 ];
 
+// ---------- nota subsecuente (M04) ----------
+function listaPendientes() {
+  if (!estado.pend.length) return '';
+  return `<div class="aviso"><strong>Pendientes clínicos</strong><ul>${estado.pend.map((x) => `<li>${esc(x.texto)}</li>`).join('')}</ul>
+    <span class="nota">Se cierran solos al capturar el resultado, o en el expediente.</span></div>`;
+}
+
+function secSubConsulta() {
+  const co = estado.hc.consulta, p = estado.paciente;
+  return `${listaPendientes()}
+    ${fecha('consulta.fecha', 'Fecha')}
+    <p>Consulta n.º ${co.numero}${co.horario ? ` · <span class="nota">Horario programado: ${esc(co.horario)}</span>` : ''}</p>
+    ${sel('consulta.modalidad', 'Modalidad', ['Presencial', 'Videollamada'], { r: true })}
+    ${chk('consulta.acompanado', 'Acude acompañado(a)', { r: true })}
+    ${co.acompanado ? txt('consulta.parentesco', 'En compañía de su (parentesco)', 'placeholder="Ejemplo: madre"') : ''}
+    ${esMenor(p, co.fecha) ? `<div class="caja"><strong>Menor de edad</strong>
+      ${sel('consulta.tutor', '¿El acompañante es su tutor legal?', ['Sí', 'No'])}
+      ${chk('consulta.aviso', 'Se dio el aviso de límites de confidencialidad')}
+      ${chk('consulta.aSolas', 'Se realizó parte de la entrevista a solas')}</div>` : ''}`;
+}
+
+function secSubP() {
+  const B = S.generarSub(estado.hc, estado.paciente, ctx.consultorio);
+  const fin = B.findIndex((b) => b.titulo === 'SUBJETIVO');
+  return `<div class="nota-clinica">${H.aHTML(B.slice(0, fin < 0 ? 1 : fin), { esc })}</div>
+    <p class="nota">Se arma sola con el expediente y la última nota. Puede ajustar:</p>
+    ${txt('presentacion.cohabita', 'Cohabita con', 'placeholder="Ejemplo: madre y hermana"')}
+    ${txt('presentacion.alergias', 'Alergias', 'placeholder="negadas"')}
+    ${area('presentacion.antecedentes', 'Antecedentes de relevancia (vacío = no aparece)', { alto: 2 })}
+    <button type="button" class="chico" data-ir-exp="1">Editar datos en el expediente</button>`;
+}
+
+function secSubS() {
+  const s = estado.hc.s, pa = estado.hc.padecimiento, prev = estado.hc.previo;
+  return `${prev.subjetivo ? `<div class="caja"><strong>Subjetivo anterior (solo guía):</strong><p class="nota">${esc(prev.subjetivo)}</p></div>` : ''}
+    ${area('s.evolucion', 'Evolución desde la última consulta (mejoría, persistencia, síntomas nuevos; citas con (paciente) o (familiar))', { alto: 4 })}
+    <div class="fila">${sel('s.apego', 'Apego al tratamiento', ['adecuado', 'parcial', 'nulo'], { vacio: '— (sin tratamiento)', r: true })}
+    ${s.apego && s.apego !== 'adecuado' ? `<label class="corto crece">Motivo <input type="text" data-c="s.apegoMotivo" value="${esc(s.apegoMotivo)}" placeholder="olvidos"></label>` : ''}</div>
+    <div class="fila">${sel('s.efectos', 'Efectos adversos', ['niega', 'refiere'], { vacio: '—', r: true })}
+    ${s.efectos === 'refiere' ? `<label class="corto crece">Cuáles <input type="text" data-c="s.efectosTexto" value="${esc(s.efectosTexto)}" placeholder="náusea leve"></label>` : ''}</div>
+    <p>Estresores nuevos:</p>${grupo('padecimiento.estresores', K.ESTRESORES, { r: true })}
+    ${txt('s.estresoresTexto', 'Detalle de estresores nuevos (opcional)')}
+    <h4>Espectro suicida (siempre se escribe)</h4>
+    <div class="fila">${chk('padecimiento.fantasias', 'Fantasías de muerte', { r: true })}${chk('padecimiento.ideacion', 'Ideación', { r: true })}${chk('padecimiento.intencion', 'Intención', { r: true })}${chk('padecimiento.plan', 'Plan', { r: true })}</div>
+    <p class="nota">Lo no marcado se redacta como negado.</p>
+    ${txt('padecimiento.protectores', 'Factores protectores', 'placeholder="Ejemplo: a su hija"')}
+    <p>Niega otros síntomas:</p>${grupo('padecimiento.negativos', K.NEGATIVOS)}
+    ${pa.ideacion || pa.intencion || pa.plan ? '<p class="aviso">Hay espectro suicida positivo: revise el riesgo y considere el plan de seguridad.</p>' : ''}`;
+}
+
+function secSubO() {
+  const d = estado.hc, pres = d.consulta.modalidad === 'Presencial';
+  const est = H.textoEstudios(d.previo.estudios);
+  const esc2 = textoClinimetria(d.previo.escalas);
+  return `${chk('emRevisado', 'Confirmo el examen mental (viene precargado de la consulta anterior; cambie lo necesario)', { r: true })}
+    <h4>Examen mental</h4>${secEM()}
+    <h4>Exploración física</h4>
+    ${chk('ef.alteraciones', 'Hay alteraciones que describir', { r: true })}
+    ${d.ef.alteraciones ? area('ef.texto', 'Exploración física (concisa)', { alto: 2 }) : `<p class="nota">En la nota: ${pres ? 'Exploración física sin alteraciones.' : 'Exploración física diferida por modalidad a distancia.'}</p>`}
+    <div class="fila">${num('ef.peso', pres ? 'Peso (kg, opcional)' : 'Peso referido (kg, opcional)')}${sel('ef.biotipo', 'Somatotipo', K.BIOTIPOS, { vacio: '—' })}</div>
+    <p class="nota">Estudios y clinimetría anteriores se agregan solos a la nota${est.length || esc2 ? `: ${esc([...est, esc2].filter(Boolean).join(' '))}` : ' (aún no hay)'}. Capture abajo solo los nuevos.</p>`;
+}
+
+function secSubCierre() {
+  const pro = ctx.consultorio.profesional;
+  return `${fecha('cierre.proximaCita', 'Próxima cita (solo fecha; quedará en la agenda como seguimiento pendiente)')}
+    <p class="nota">Cierre: ${esc((pro.nombre || '').toUpperCase())} · Cédula profesional ${esc(pro.cedula)} · ${esc(pro.institucion)}</p>`;
+}
+
+const SECCIONES_SUB = [
+  ['consulta', 'Datos de la consulta', secSubConsulta],
+  ['p', 'P · Presentación', secSubP],
+  ['s', 'S · Subjetivo', secSubS],
+  ['o', 'O · Objetivo', secSubO],
+  ['est', 'Estudios nuevos', secEstudios],
+  ['esc', 'Clinimetría nueva', secEscalas],
+  ['dx', 'Diagnósticos (precargados)', secDiagnosticos],
+  ['riesgo', 'Riesgo suicida', secRiesgo],
+  ['plan', 'Análisis y plan', secAnalisis],
+  ['cierre', 'Próxima cita y cierre', secSubCierre],
+];
+
+// ---------- nota de alta (M11.15) ----------
+function secAltaMotivo() {
+  const d = estado.hc;
+  return `${fecha('consulta.fecha', 'Fecha')}
+    ${sel('motivo', 'Motivo de la finalización *', MOTIVOS_FIN, { r: true })}
+    ${d.motivo === 'Otro' ? txt('motivoOtro', 'Cuál') : ''}
+    ${d.motivo === 'Fallecimiento' ? `${fecha('fallecimiento.fecha', 'Fecha de fallecimiento')}${txt('fallecimiento.causa', 'Causa (si se conoce)')}<p class="nota">Con fallecimiento, la nota lleva solo fecha y causa.</p>`
+      : `<div class="fila">${fecha('periodo.desde', 'Inicio de la atención')}${num('periodo.consultas', 'Número de consultas')}</div>`}
+    <p class="nota">Al firmar, el expediente pasa a "Atención finalizada" con este motivo. Si el paciente regresa, vuelve a Activo y conserva su historial.</p>`;
+}
+const SECCIONES_ALTA = [
+  ['motivo', 'Motivo y periodo de atención', secAltaMotivo],
+  ['dx', 'Diagnósticos finales', secDiagnosticos],
+  ['evol', 'Evolución', () => area('evolucion', 'Evolución durante la atención', { alto: 5 })],
+  ['trat', 'Tratamiento al egreso', () => medsUI()],
+  ['rec', 'Recomendaciones y datos de alarma', () => `${area('recomendaciones', 'Recomendaciones y datos de alarma', { alto: 4 })}<p class="nota">Siempre se agrega: "Puede regresar a consulta cuando lo necesite."</p>`],
+];
+
+const MODELOS_VISTA = {
+  'Historia clínica': {
+    titulo: 'Historia clínica de primera vez', secciones: SECCIONES, abiertas: ['consulta', 'motivo'], generar: H.generarHC, revisar: H.revisarHC,
+    factoresAuto: H.factoresRiesgoAuto, solicitados: H.estudiosSolicitados, borrador: H.borradorAnalisis,
+  },
+  'Nota subsecuente': {
+    titulo: 'Nota subsecuente', secciones: SECCIONES_SUB, abiertas: ['consulta', 's'], generar: S.generarSub, revisar: S.revisarSub,
+    factoresAuto: S.factoresRiesgoSub, solicitados: S.estudiosSolicitados, borrador: S.borradorSub,
+  },
+  'Nota de alta': {
+    titulo: 'Nota de alta o finalización de la atención', secciones: SECCIONES_ALTA, abiertas: ['motivo', 'evol'], generar: A.generarAlta, revisar: A.revisarAlta,
+    factoresAuto: () => [], solicitados: () => [], borrador: () => '',
+  },
+};
+
 function resumenSeccion(id) {
   const hc = estado.hc;
-  return {
-    riesgo: hc.riesgo.nivel ? `riesgo ${hc.riesgo.nivel}` : 'falta el nivel de riesgo',
-    motivo: hc.motivo.paciente.trim() ? '' : 'falta',
-    dx: `${hc.diagnosticos.psiquiatricos.filter((d) => d.texto).length} diagnóstico(s)`,
-    plan: `${hc.analisis.meds.filter((m) => m.generico).length} medicamento(s)`,
-    gineco: hc.gineco.activo ? '' : 'no incluido',
-  }[id] || '';
+  const f = {
+    riesgo: () => (hc.riesgo.nivel ? `riesgo ${hc.riesgo.nivel}` : 'falta el nivel de riesgo'),
+    motivo: () => (estado.nota.tipo === 'Historia clínica' ? (hc.motivo.paciente.trim() ? '' : 'falta') : hc.motivo === 'Otro' ? hc.motivoOtro : hc.motivo),
+    dx: () => `${hc.diagnosticos.psiquiatricos.filter((d) => d.texto).length} diagnóstico(s)`,
+    plan: () => `${hc.analisis.meds.filter((m) => m.generico).length} medicamento(s)`,
+    trat: () => `${hc.analisis.meds.filter((m) => m.generico).length} medicamento(s)`,
+    gineco: () => (hc.gineco.activo ? '' : 'no incluido'),
+    consulta: () => (estado.pend.length ? `${estado.pend.length} pendiente(s) clínico(s)` : ''),
+    o: () => (hc.emRevisado ? '' : 'confirme el examen mental'),
+  }[id];
+  return f ? f() : '';
 }
 
 function dibujar() {
@@ -423,14 +560,14 @@ function dibujar() {
   if (estado.modo === 'vista') return dibujarVista();
   pintar(`
     <p><button type="button" id="volver">← Expediente</button></p>
-    <h1>Historia clínica de primera vez</h1>
+    <h1>${esc(estado.M.titulo)}</h1>
     <p>Expediente ${paciente.expediente} · ${esc(nombreCompleto(paciente))} · <span class="nota" id="estado-guardado">${esc(estado.guardado || 'Borrador')}</span></p>
     <div class="fila barra-nota">
       <button type="button" id="ver" class="principal">Vista previa y firma</button>
       <button type="button" id="abrir-todo">Abrir todo</button>
       <button type="button" id="cerrar-todo">Cerrar todo</button>
     </div>
-    <form id="hc" novalidate>${SECCIONES.map(([id, t, fn]) => seccion(id, t, fn(), resumenSeccion(id))).join('')}</form>
+    <form id="hc" novalidate>${estado.M.secciones.map(([id, t, fn]) => seccion(id, t, fn(), resumenSeccion(id))).join('')}</form>
     <div class="fila barra-nota"><button type="button" id="ver2" class="principal">Vista previa y firma</button>
       <button type="button" id="descartar">Descartar borrador</button></div>`);
   window.scrollTo(0, y);
@@ -474,7 +611,7 @@ function enlazar() {
   $$('details[data-sec]').forEach((d) => d.addEventListener('toggle', () => {
     if (!d.open) return estado.abiertas.delete(d.dataset.sec);
     estado.abiertas.add(d.dataset.sec);
-    const s = SECCIONES.find(([id]) => id === d.dataset.sec);
+    const s = estado.M.secciones.find(([id]) => id === d.dataset.sec);
     d.querySelector('.cuerpo').innerHTML = s[2]();
   }));
   const alCambiar = (ev) => {
@@ -505,7 +642,7 @@ function enlazar() {
         if (inp) inp.value = it.interpretacion;
       }
       if (el.dataset.med !== undefined && ev.type === 'change') {
-        const c = [...K.MEDICAMENTOS, ...(ctx.prefs.medicamentos || [])].find(([g]) => g.toLowerCase() === el.value.trim().toLowerCase());
+        const c = catalogoMeds().find(([g]) => g.toLowerCase() === el.value.trim().toLowerCase());
         if (c) { Object.assign(it, { generico: c[0], concentracion: c[1], forma: c[2], via: c[3] }); re = true; }
       }
     } else if (el.dataset.h) {
@@ -520,7 +657,7 @@ function enlazar() {
     } else if (el.dataset.extra !== undefined) {
       hc.analisis.medidas.extra[Number(el.dataset.extra)] = el.value;
     } else if (el.id === 'agregar-est' && el.value) {
-      hc.analisis.medidas.estudiosLista = [...H.estudiosSolicitados(hc, estado.paciente), el.value];
+      hc.analisis.medidas.estudiosLista = [...estado.M.solicitados(hc, estado.paciente), el.value];
       re = true;
     } else return;
     programarGuardado();
@@ -546,13 +683,13 @@ function enlazar() {
       const cat = K.ESTUDIOS.find((x) => x[0] === d.estudio);
       hc.estudios.push({ tipo: d.estudio, fecha: hc.consulta.fecha, otro: '', texto: '', alterado: false, valores: cat[2] ? cat[2].map(([analito, unidad]) => ({ analito, unidad, valor: '', alterado: false })) : null });
     } else if (d.escalaNueva) hc.escalas.push({ escala: d.escalaNueva, fecha: hc.consulta.fecha, puntaje: '', interpretacion: '' });
-    else if (d.quitarEst) hc.analisis.medidas.estudiosLista = H.estudiosSolicitados(hc, estado.paciente).filter((x) => x !== d.quitarEst);
+    else if (d.quitarEst) hc.analisis.medidas.estudiosLista = estado.M.solicitados(hc, estado.paciente).filter((x) => x !== d.quitarEst);
     else if (d.medida !== undefined) hc.analisis.medidas.extra.push(d.medida);
     else if (d.delExtra !== undefined) hc.analisis.medidas.extra.splice(Number(d.delExtra), 1);
     else if (d.irExp) { guardarYa().then(() => ctx.ir('expediente', estado.paciente.id)); return; }
     else if (b.id === 'borrador') {
       if (hc.analisis.texto.trim() && !b.dataset.confirmar) { b.dataset.confirmar = '1'; b.textContent = 'Pulse otra vez para reemplazar el texto actual'; return; }
-      hc.analisis.texto = H.borradorAnalisis(hc, estado.paciente);
+      hc.analisis.texto = estado.M.borrador(hc, estado.paciente);
     } else return;
     programarGuardado();
     dibujar();
@@ -561,7 +698,7 @@ function enlazar() {
   const ver = async () => { await guardarYa(); estado.modo = 'vista'; dibujar(); };
   $('#ver').onclick = ver;
   $('#ver2').onclick = ver;
-  $('#abrir-todo').onclick = () => { SECCIONES.forEach(([id]) => estado.abiertas.add(id)); dibujar(); };
+  $('#abrir-todo').onclick = () => { estado.M.secciones.forEach(([id]) => estado.abiertas.add(id)); dibujar(); };
   $('#cerrar-todo').onclick = () => { estado.abiertas.clear(); dibujar(); };
   $('#descartar').onclick = async (ev) => {
     const b = ev.target;
@@ -585,8 +722,8 @@ function plantillaDe(p) {
 // ---------- vista previa y firma ----------
 function dibujarVista() {
   const { paciente, hc } = estado;
-  const B = H.generarHC(hc, paciente, ctx.consultorio);
-  const { errores, avisos } = H.revisarHC(hc);
+  const B = estado.M.generar(hc, paciente, ctx.consultorio);
+  const { errores, avisos } = estado.M.revisar(hc);
   pintar(`
     <p><button type="button" id="editar">← Seguir editando</button></p>
     <h1>Vista previa</h1>
@@ -607,7 +744,7 @@ function dibujarVista() {
     if (!b.dataset.confirmar) { b.dataset.confirmar = '1'; b.textContent = 'Confirmar firma (ya no se podrá editar)'; return; }
     const listo = ocupado(b, 'Firmando…');
     try {
-      const r = await ctx.notas.firmar(estado.nota, paciente, ctx.consultorio);
+      const r = await ctx.notas.firmar(estado.nota, paciente, ctx.consultorio, { reglas: ctx.prefs.vigilancia, catalogo: catalogoMeds() });
       if (!r.ok) { listo(); $('#err').textContent = r.errores.join(' '); return; }
       pantallaNotaFirmada(estado.nota, await ctx.pacientes.obtener(paciente.id));
     } catch (e) {
@@ -672,5 +809,22 @@ export async function iniciarHC(pacienteId, cita = null) {
   if (existente) return ctx.ir('nota', existente.id);
   const paciente = await ctx.pacientes.obtener(pacienteId);
   const nota = await ctx.notas.crearHC(paciente, { cita, fecha: hoyISO() });
+  ctx.ir('nota', nota.id);
+}
+
+// Abre el borrador de una cita, o crea la nota subsecuente precargada (M04).
+export async function iniciarSub(pacienteId, cita = null) {
+  const existente = (cita && ctx.notas.borradorDeCita(cita.id)) || ctx.notas.dePaciente(pacienteId).find((x) => x.estado === 'Borrador' && x.tipo === 'Nota subsecuente');
+  if (existente) return ctx.ir('nota', existente.id);
+  const paciente = await ctx.pacientes.obtener(pacienteId);
+  const nota = await ctx.notas.crearSub(paciente, { cita, fecha: hoyISO() });
+  ctx.ir('nota', nota.id);
+}
+
+export async function iniciarAlta(pacienteId) {
+  const existente = ctx.notas.dePaciente(pacienteId).find((x) => x.estado === 'Borrador' && x.tipo === 'Nota de alta');
+  if (existente) return ctx.ir('nota', existente.id);
+  const paciente = await ctx.pacientes.obtener(pacienteId);
+  const nota = await ctx.notas.crearAlta(paciente, { fecha: hoyISO() });
   ctx.ir('nota', nota.id);
 }
