@@ -67,11 +67,23 @@ async function conectar(almacen, boton) {
     boveda = new Boveda(almacen);
     boveda.alCambiarCola = estado;
     boveda.usuario = consultorioInicial().profesional.nombre;
-    (await boveda.existe()) ? pantallaAbrir() : pantallaCrear();
+    if (!(await boveda.existe())) return pantallaCrear();
+    if (await boveda.abrirConDispositivo()) return entrar();
+    pantallaAbrir();
   } catch (e) {
     listo();
     pantallaInicio(e.message);
   }
+}
+
+// Casilla "Recordar en este dispositivo" (marcada por omisión).
+const CASILLA_RECORDAR = `
+      <div class="fila"><input type="checkbox" id="recordar" checked><label for="recordar" style="margin:0;font-weight:400">Recordar en este dispositivo (no volver a pedir la frase aquí)</label></div>
+      <p class="nota">Márquelo solo en su Mac y su celular, nunca en una computadora ajena. Se puede quitar en Seguridad.</p>`;
+let recordarAlCrear = true;
+
+async function quizaRecordar(marcada) {
+  if (marcada) await boveda.recordarAqui();
 }
 
 // ---------- Crear bóveda ----------
@@ -86,6 +98,7 @@ function pantallaCrear() {
       <label for="f2">Escríbala otra vez</label>
       <input id="f2" type="password" autocomplete="new-password" required>
       <div class="fila"><input type="checkbox" id="ver"><label for="ver" style="margin:0;font-weight:400">Mostrar lo que escribo</label></div>
+      ${CASILLA_RECORDAR}
       <p id="err" class="error" role="alert"></p>
       <button class="principal">Crear</button>
     </form>`);
@@ -96,7 +109,8 @@ function pantallaCrear() {
     const errores = validarFrase(f1);
     if (f1 !== f2) errores.push('Las dos frases no coinciden.');
     if (errores.length) return ($('#err').textContent = errores.join(' '));
-    const listo = ocupado(ev.submitter || $('#f button'), 'Creando… (unos segundos)');
+    recordarAlCrear = $('#recordar').checked;
+    const listo = ocupado(ev.submitter || $('#f button.principal'), 'Creando… (unos segundos)');
     try {
       const clave = await boveda.crear(f1);
       pantallaClave(clave);
@@ -138,6 +152,7 @@ function pantallaClave(clave) {
     ev.preventDefault();
     if ($('#conf').value.trim().toUpperCase() !== final) return ($('#err').textContent = 'No coincide. Revise la clave impresa.');
     $('#hoja-impresion').innerHTML = '';
+    await quizaRecordar(recordarAlCrear);
     await entrar();
   };
 }
@@ -149,6 +164,7 @@ function pantallaAbrir(error = '') {
     <form id="f">
       <label for="fr">Frase maestra</label>
       <input id="fr" type="password" autocomplete="current-password" required>
+      ${CASILLA_RECORDAR}
       <p id="err" class="error" role="alert">${esc(error)}</p>
       <button class="principal">Abrir</button>
     </form>
@@ -156,9 +172,10 @@ function pantallaAbrir(error = '') {
   $('#fr').focus();
   $('#f').onsubmit = async (ev) => {
     ev.preventDefault();
-    const listo = ocupado($('#f button'), 'Abriendo…');
+    const listo = ocupado($('#f button.principal'), 'Abriendo…');
     try {
       await boveda.abrirConFrase($('#fr').value);
+      await quizaRecordar($('#recordar').checked);
       await entrar();
     } catch (e) {
       listo();
@@ -179,6 +196,7 @@ function pantallaRecuperar() {
       <input id="n1" type="password" autocomplete="new-password" required>
       <label for="n2">Escríbala otra vez</label>
       <input id="n2" type="password" autocomplete="new-password" required>
+      ${CASILLA_RECORDAR}
       <p id="err" class="error" role="alert"></p>
       <div class="fila"><button class="principal">Recuperar</button><button type="button" id="volver">Volver</button></div>
     </form>`);
@@ -190,10 +208,11 @@ function pantallaRecuperar() {
     errores.push(...validarFrase(n1));
     if (n1 !== $('#n2').value) errores.push('Las dos frases no coinciden.');
     if (errores.length) return ($('#err').textContent = errores.join(' '));
-    const listo = ocupado($('#f button'), 'Recuperando…');
+    const listo = ocupado($('#f button.principal'), 'Recuperando…');
     try {
       await boveda.abrirConClave(clave);
       await boveda.cambiarFrase({ clave }, n1);
+      await quizaRecordar($('#recordar').checked);
       await entrar();
     } catch (e) {
       listo();
@@ -261,7 +280,28 @@ function cerrar(motivo = '') {
   Object.assign(ctx, { boveda: null, consultorio: null, prefs: null, pacientes: null, agenda: null, notas: null, historial: null });
   clearTimeout(temporizador);
   $('#barra').hidden = true;
-  pantallaAbrir(motivo);
+  boveda.recordadaAqui().then((si) => (si ? pantallaCerrada(motivo) : pantallaAbrir(motivo)), () => pantallaAbrir(motivo));
+}
+
+// Expedientes cerrados en un dispositivo que recuerda la frase: un botón para volver.
+function pantallaCerrada(motivo = '') {
+  pintar(`
+    <h1>Expedientes cerrados</h1>
+    ${motivo ? `<p class="nota">${esc(motivo)}</p>` : ''}
+    <p id="err" class="error" role="alert"></p>
+    <div class="fila"><button class="principal" id="reabrir">Abrir</button><button type="button" id="con-frase">Usar frase maestra</button></div>`);
+  $('#reabrir').focus();
+  $('#reabrir').onclick = async (ev) => {
+    const listo = ocupado(ev.target, 'Abriendo…');
+    try {
+      if (await boveda.abrirConDispositivo()) return entrar();
+      pantallaAbrir('Este dispositivo ya no recuerda la frase. Escríbala de nuevo.');
+    } catch (e) {
+      listo();
+      $('#err').textContent = e.message;
+    }
+  };
+  $('#con-frase').onclick = () => pantallaAbrir();
 }
 
 function confirmarSalida() {
@@ -513,6 +553,9 @@ async function pantallaBitacora() {
 function pantallaSeguridad() {
   pintar(`
     <h1>Seguridad</h1>
+    <h2>Este dispositivo</h2>
+    <p id="disp-estado">Revisando…</p>
+    <div class="fila"><button type="button" id="disp-btn" hidden></button><span id="disp-aviso" role="status"></span></div>
     <h2>Cambiar frase maestra</h2>
     <form id="f">
       <label for="a">Frase actual</label><input id="a" type="password" autocomplete="current-password" required>
@@ -524,6 +567,22 @@ function pantallaSeguridad() {
     <h2>Respaldo</h2>
     <p>Descarga una copia cifrada de todos sus expedientes. Solo se abre con su frase maestra o su clave de recuperación.</p>
     <button id="respaldo" type="button">Descargar respaldo cifrado</button>`);
+  const pintarDispositivo = async () => {
+    const si = await boveda.recordadaAqui();
+    $('#disp-estado').textContent = si
+      ? 'Este dispositivo recuerda su frase maestra: PSIQUE abre sin pedirla.'
+      : 'Este dispositivo pide la frase maestra cada vez que abre PSIQUE.';
+    const b = $('#disp-btn');
+    b.hidden = false;
+    b.textContent = si ? 'Olvidar este dispositivo' : 'Recordar en este dispositivo';
+    b.onclick = async () => {
+      if (si) await boveda.olvidarAqui(); else await boveda.recordarAqui();
+      await boveda.registrar(si ? 'Dispositivo olvidado' : 'Dispositivo recordado', 'sistema');
+      $('#disp-aviso').textContent = 'Listo.';
+      pintarDispositivo();
+    };
+  };
+  pintarDispositivo();
   $('#f').onsubmit = async (ev) => {
     ev.preventDefault();
     const n1 = $('#n1').value;
