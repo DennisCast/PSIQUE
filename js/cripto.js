@@ -99,7 +99,7 @@ export async function crearBoveda(frase, iteraciones = ITERACIONES) {
   return { cabecera, llave, clave };
 }
 
-async function comprobar(llave, cabecera) {
+export async function comprobar(llave, cabecera) {
   const v = await descifrar(llave, cabecera.verificador);
   if (!v || v.psique !== 'ok') throw new Error('verificador');
 }

@@ -2,6 +2,7 @@
 // la cola de guardado sin conexión (D3: requiere internet; lo no guardado
 // se conserva solo en memoria y se reintenta al volver la conexión).
 import * as cr from './cripto.js';
+import * as disp from './dispositivo.js';
 
 const CABECERA = 'boveda.json';
 
@@ -54,6 +55,43 @@ export class Boveda {
     await this._leerCabecera();
     this.llave = await cr.abrirConClave(this.cabecera, clave);
     await this.registrar('Expedientes abiertos con clave de recuperación', 'sistema');
+  }
+
+  // ---- Recordar en este dispositivo ----
+  // Identificador único de la bóveda (el vector aleatorio de su verificador).
+  get id() {
+    return this.cabecera?.verificador?.iv || null;
+  }
+
+  async recordarAqui() {
+    this._exigir();
+    await disp.recordar(this.id, this.llave);
+  }
+
+  async olvidarAqui() {
+    if (!this.cabecera) await this._leerCabecera();
+    await disp.olvidar(this.id);
+  }
+
+  async recordadaAqui() {
+    if (!this.cabecera) await this._leerCabecera();
+    return !!(await disp.recuperar(this.id));
+  }
+
+  // Abre sin frase si este dispositivo la recuerda. Devuelve true o false.
+  async abrirConDispositivo() {
+    await this._leerCabecera();
+    const llave = await disp.recuperar(this.id);
+    if (!llave) return false;
+    try {
+      await cr.comprobar(llave, this.cabecera);
+    } catch {
+      await disp.olvidar(this.id);
+      return false;
+    }
+    this.llave = llave;
+    await this.registrar('Expedientes abiertos en dispositivo recordado', 'sistema');
+    return true;
   }
 
   async cambiarFrase(actual, nueva) {
