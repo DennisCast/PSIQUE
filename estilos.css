@@ -1,76 +1,80 @@
-/* PSIQUE · Fase 3: diseño visual.
-   Estética esmeralda + dorado, cálida y profesional: fondo crema, barra esmeralda,
-   detalles dorados finos, arcos y esquinas redondeadas. Texto siempre con buen contraste. */
+/* PSIQUE · Fase 3: diseño visual "Azul clínico" (opción A elegida por Dennis, 16-dic-2026).
+   Azul marino con detalles turquesa, fondo gris muy claro y letra Inter (incluida en fuentes/).
+   Texto siempre con buen contraste. */
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url(fuentes/inter-400.woff2) format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500 700; font-display: swap; src: url(fuentes/inter-600.woff2) format("woff2"); }
 :root {
   color-scheme: light;
-  --esmeralda: #14463f;
-  --esmeralda-osc: #0e332e;
-  --esmeralda-suave: #e3ede9;
-  --dorado: #e8b94a;
-  --dorado-osc: #9a7417;
-  --crema: #f6f1e7;
-  --crema-2: #ede3d3;
-  --salvia: #6e9498;
-  --salvia-suave: #e8f0f0;
-  --salvia-texto: #2c5559;
-  --papel: #fffdf9;
-  --tinta: #1d2826;
-  --tinta-2: #55625f;
-  --linea: #ddd2bf;
-  --linea-2: #c9bca5;
+  --primario: #1f3a5f;        /* azul marino */
+  --primario-osc: #152a46;
+  --primario-suave: #e6edf6;
+  --acento: #3aa6a0;          /* turquesa */
+  --acento-osc: #23756f;
+  --fondo: #f3f5f8;
+  --fondo-2: #e6ebf1;
+  --secundario: #4f86a8;
+  --secundario-suave: #eaf3f8;
+  --secundario-texto: #2a5876;
+  --papel: #ffffff;
+  --papel-2: #f7f9fb;
+  --tinta: #1b2430;
+  --tinta-2: #566173;
+  --linea: #dde3ea;
+  --linea-2: #c4ccd7;
   --rojo: #b3261e;
   --rojo-suave: #fcecea;
   --radio: 14px;
   --radio-chico: 10px;
-  --sombra: 0 1px 2px rgb(20 70 63 / .06), 0 4px 14px rgb(20 70 63 / .06);
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  --sombra: 0 1px 2px rgb(31 58 95 / .06), 0 4px 14px rgb(31 58 95 / .06);
+  --letra: "Inter", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+  --serif: var(--letra);
+  --sans: var(--letra);
 }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; background: var(--crema); }
-body { margin: 0; font: 16px/1.55 var(--sans); color: var(--tinta); background: var(--crema); min-height: 100vh; }
-::selection { background: rgb(232 185 74 / .35); }
-:focus-visible { outline: 3px solid var(--dorado); outline-offset: 2px; }
+html { -webkit-text-size-adjust: 100%; background: var(--fondo); }
+body { margin: 0; font: 16px/1.55 var(--sans); color: var(--tinta); background: var(--fondo); min-height: 100vh; }
+::selection { background: rgb(58 166 160 / .35); }
+:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
 
 /* ---------- Barra superior ---------- */
 header {
   display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center;
   padding: .55rem max(1rem, env(safe-area-inset-right)) .55rem max(1rem, env(safe-area-inset-left));
   position: sticky; top: 0; z-index: 5;
-  background: var(--esmeralda); color: var(--crema);
-  border-bottom: 2px solid var(--dorado);
+  background: var(--primario); color: var(--fondo);
+  border-bottom: 2px solid var(--acento);
 }
-header > strong { font: 600 1.25rem/1 var(--serif); letter-spacing: .14em; color: var(--crema); display: inline-flex; align-items: center; gap: .45rem; }
+header > strong { font: 600 1.25rem/1 var(--serif); letter-spacing: .14em; color: var(--fondo); display: inline-flex; align-items: center; gap: .45rem; }
 header > strong::before {
   content: "Ψ"; display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%;
-  border: 1.5px solid var(--dorado); color: var(--dorado); font: 400 1.05rem/1 var(--serif); letter-spacing: 0;
+  border: 1.5px solid var(--acento); color: var(--acento); font: 400 1.05rem/1 var(--serif); letter-spacing: 0;
 }
 nav { display: flex; flex-wrap: wrap; gap: .2rem; order: 4; flex: 1 0 100%; margin-top: .1rem; }
 #estado { margin-left: auto; }
 nav button {
-  background: transparent; color: var(--crema); border: 0; border-radius: 999px;
+  background: transparent; color: var(--fondo); border: 0; border-radius: 999px;
   padding: .4rem .8rem; font-size: .94rem; min-height: 2.2rem; opacity: .86;
 }
 nav button:hover { background: rgb(255 255 255 / .09); opacity: 1; }
-nav button[aria-current="page"] { opacity: 1; background: rgb(232 185 74 / .16); color: #fff; box-shadow: inset 0 -2px 0 var(--dorado); font-weight: 600; }
-#estado { font-size: .82rem; color: #cfe0da; display: inline-flex; align-items: center; gap: .35rem; }
+nav button[aria-current="page"] { opacity: 1; background: rgb(58 166 160 / .16); color: #fff; box-shadow: inset 0 -2px 0 var(--acento); font-weight: 600; }
+#estado { font-size: .82rem; color: #c9d6e6; display: inline-flex; align-items: center; gap: .35rem; }
 #estado:not(:empty)::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: #7fcf9f; }
 #estado.alerta { color: #fff; font-weight: 600; background: var(--rojo); padding: .25rem .65rem; border-radius: 999px; }
 #estado.alerta::before { background: #fff; }
-#btn-cerrar { background: transparent; color: var(--crema); border: 1px solid rgb(232 185 74 / .7); border-radius: 999px; font-size: .88rem; padding: .35rem .85rem; }
-#btn-cerrar:hover { background: rgb(232 185 74 / .15); }
+#btn-cerrar { background: transparent; color: var(--fondo); border: 1px solid rgb(58 166 160 / .7); border-radius: 999px; font-size: .88rem; padding: .35rem .85rem; }
+#btn-cerrar:hover { background: rgb(58 166 160 / .15); }
 #btn-cerrar[data-confirmar] { background: var(--rojo); border-color: var(--rojo); color: #fff; }
 
 /* ---------- Contenido ---------- */
 main { max-width: 58rem; margin: 0 auto; padding: 1.6rem 1.25rem 4rem; }
 main:focus, main:focus-visible { outline: none; }
-h1 { font: 600 1.85rem/1.2 var(--serif); color: var(--esmeralda); margin: .4rem 0 .9rem; letter-spacing: -.005em; }
-h1::after { content: ""; display: block; width: 3.2rem; height: 2px; margin-top: .55rem; background: var(--dorado); border-radius: 2px; }
-h2 { font: 600 1.3rem/1.25 var(--serif); color: var(--esmeralda); margin: 2rem 0 .6rem; }
-h3 { font-size: 1.02rem; margin: 1.1rem 0 .35rem; color: var(--esmeralda); }
-h4 { font-size: .98rem; margin: 1.1rem 0 .35rem; color: var(--salvia-texto); }
+h1 { font: 600 1.8rem/1.2 var(--serif); color: var(--primario); margin: .4rem 0 .9rem; letter-spacing: -.02em; }
+h1::after { content: ""; display: block; width: 3.2rem; height: 2px; margin-top: .55rem; background: var(--acento); border-radius: 2px; }
+h2 { font: 600 1.25rem/1.25 var(--serif); letter-spacing: -.01em; color: var(--primario); margin: 2rem 0 .6rem; }
+h3 { font-size: 1.02rem; margin: 1.1rem 0 .35rem; color: var(--primario); }
+h4 { font-size: .98rem; margin: 1.1rem 0 .35rem; color: var(--secundario-texto); }
 p { margin: .5rem 0; }
-a { color: var(--esmeralda); }
+a { color: var(--primario); }
 
 /* ---------- Formularios ---------- */
 label { display: block; margin: .8rem 0 .25rem; font-weight: 600; font-size: .95rem; color: var(--tinta); }
@@ -83,28 +87,28 @@ input[type=text], input[type=password], input[type=email], input[type=tel], inpu
 input[type=text], input[type=password], input[type=email], input[type=tel], input[type=search], textarea { width: 100%; }
 input[type=number], input[type=time], input[type=date] { width: auto; }
 select { max-width: 100%; padding-right: 2rem; }
-input:hover, textarea:hover, select:hover { border-color: var(--salvia); }
-input:focus, textarea:focus, select:focus { outline: none; border-color: var(--esmeralda); box-shadow: 0 0 0 3px rgb(232 185 74 / .35); }
-input::placeholder, textarea::placeholder { color: #9a9a8e; }
+input:hover, textarea:hover, select:hover { border-color: var(--secundario); }
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--primario); box-shadow: 0 0 0 3px rgb(58 166 160 / .35); }
+input::placeholder, textarea::placeholder { color: #8a94a3; }
 textarea { min-height: 6rem; line-height: 1.5; resize: vertical; }
-input[type=checkbox], input[type=radio] { accent-color: var(--esmeralda); width: 1.1rem; height: 1.1rem; margin: 0; }
+input[type=checkbox], input[type=radio] { accent-color: var(--primario); width: 1.1rem; height: 1.1rem; margin: 0; }
 
 /* ---------- Botones ---------- */
 button, a.boton {
   font: inherit; font-size: .95rem; font-weight: 500; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
   padding: .5rem 1rem; min-height: 2.5rem;
-  color: var(--esmeralda); background: var(--papel);
+  color: var(--primario); background: var(--papel);
   border: 1px solid var(--linea-2); border-radius: 999px;
   text-decoration: none; transition: background .15s, border-color .15s, color .15s;
 }
-button:hover, a.boton:hover { border-color: var(--esmeralda); background: var(--esmeralda-suave); }
-button.principal { background: var(--esmeralda); color: #fff; border-color: var(--esmeralda); font-weight: 600; }
-button.principal:hover { background: var(--esmeralda-osc); }
+button:hover, a.boton:hover { border-color: var(--primario); background: var(--primario-suave); }
+button.principal { background: var(--primario); color: #fff; border-color: var(--primario); font-weight: 600; }
+button.principal:hover { background: var(--primario-osc); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.chico { padding: .25rem .75rem; min-height: 2rem; font-size: .88rem; }
-button.enlace { border: 0; background: none; padding: 0; min-height: 0; color: var(--esmeralda); font-weight: 600; text-decoration: underline; text-decoration-color: var(--dorado); text-underline-offset: 3px; text-align: left; border-radius: 4px; }
-button.enlace:hover { background: none; color: var(--esmeralda-osc); }
+button.enlace { border: 0; background: none; padding: 0; min-height: 0; color: var(--primario); font-weight: 600; text-decoration: underline; text-decoration-color: var(--acento); text-underline-offset: 3px; text-align: left; border-radius: 4px; }
+button.enlace:hover { background: none; color: var(--primario-osc); }
 
 /* ---------- Bloques ---------- */
 .fila { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .9rem 0; }
@@ -116,16 +120,16 @@ button.enlace:hover { background: none; color: var(--esmeralda-osc); }
 .rejilla .caja { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; position: relative; overflow: hidden; }
 .rejilla .caja::after { /* arco decorativo */
   content: ""; position: absolute; right: -2.2rem; top: -2.2rem; width: 6rem; height: 6rem; border-radius: 50%;
-  border: 1.5px solid var(--dorado); opacity: .55; pointer-events: none;
+  border: 1.5px solid var(--acento); opacity: .4; pointer-events: none;
 }
 .rejilla .caja button { margin-top: auto; }
-.contador { font: 600 2.4rem/1.1 var(--serif); color: var(--esmeralda); }
+.contador { font: 600 2.4rem/1.1 var(--serif); color: var(--primario); }
 .nota { color: var(--tinta-2); font-size: .92rem; }
 .error { color: var(--rojo); font-weight: 600; }
 .error:empty { display: none; }
 .aviso { border: 1px solid #efc9a6; border-left: 4px solid #c2662d; border-radius: var(--radio-chico); padding: .65rem .9rem; background: #fdf3ea; color: #5c2f12; }
-.clave { font: 700 1.35rem/1.6 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .05em; word-spacing: .3em; padding: 1rem; border: 2px dashed var(--dorado-osc); border-radius: var(--radio); background: #fffaf0; text-align: center; color: var(--esmeralda); overflow-wrap: anywhere; }
-.item { border: 1px dashed var(--linea-2); border-radius: var(--radio-chico); padding: .55rem .75rem; margin: .5rem 0; background: #fffefb; }
+.clave { font: 700 1.35rem/1.6 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .05em; word-spacing: .3em; padding: 1rem; border: 2px dashed var(--acento-osc); border-radius: var(--radio); background: var(--papel-2); text-align: center; color: var(--primario); overflow-wrap: anywhere; }
+.item { border: 1px dashed var(--linea-2); border-radius: var(--radio-chico); padding: .55rem .75rem; margin: .5rem 0; background: var(--papel-2); }
 .botones-relleno { margin: .25rem 0; }
 .hito { min-width: 15rem; }
 img.firma { max-width: 16rem; max-height: 6rem; border: 1px solid var(--linea); border-radius: 8px; display: block; margin: .4rem 0; background: #fff; }
@@ -138,56 +142,56 @@ label.chk {
   display: inline-flex; align-items: center; gap: .45rem; margin: .2rem .4rem .2rem 0; font-weight: 400; font-size: .94rem;
   padding: .35rem .75rem; border: 1px solid var(--linea); border-radius: 999px; background: var(--papel); cursor: pointer;
 }
-label.chk:hover { border-color: var(--salvia); }
-label.chk:has(input:checked) { background: var(--esmeralda-suave); border-color: var(--esmeralda); color: var(--esmeralda-osc); font-weight: 600; }
+label.chk:hover { border-color: var(--secundario); }
+label.chk:has(input:checked) { background: var(--primario-suave); border-color: var(--primario); color: var(--primario-osc); font-weight: 600; }
 
 /* Secciones plegables de la nota */
 details { margin: .7rem 0; overflow: hidden; }
-details > summary { padding: .85rem 1.15rem; cursor: pointer; font-weight: 600; color: var(--esmeralda); list-style: none; display: flex; align-items: center; gap: .6rem; }
+details > summary { padding: .85rem 1.15rem; cursor: pointer; font-weight: 600; color: var(--primario); list-style: none; display: flex; align-items: center; gap: .6rem; }
 details > summary::-webkit-details-marker { display: none; }
-details > summary::before { content: ""; width: .55rem; height: .55rem; border-right: 2px solid var(--dorado-osc); border-bottom: 2px solid var(--dorado-osc); transform: rotate(-45deg); transition: transform .15s; flex: none; }
+details > summary::before { content: ""; width: .55rem; height: .55rem; border-right: 2px solid var(--acento-osc); border-bottom: 2px solid var(--acento-osc); transform: rotate(-45deg); transition: transform .15s; flex: none; }
 details[open] > summary::before { transform: rotate(45deg); }
-details > summary:hover { background: #fbf7ef; }
-details[open] > summary { border-bottom: 1px solid var(--linea); background: #fbf7ef; }
+details > summary:hover { background: var(--papel-2); }
+details[open] > summary { border-bottom: 1px solid var(--linea); background: var(--papel-2); }
 details .cuerpo { padding: .5rem 1.15rem 1.15rem; }
 
 /* Tablas */
 table { width: 100%; border-collapse: collapse; font-size: .93rem; background: var(--papel); border: 1px solid var(--linea); border-radius: var(--radio); overflow: hidden; box-shadow: var(--sombra); }
-th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid #ebe3d4; vertical-align: top; }
-thead th { font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; color: var(--salvia-texto); background: #f8f3ea; font-weight: 700; }
+th, td { text-align: left; padding: .6rem .75rem; border-bottom: 1px solid #e8edf2; vertical-align: top; }
+thead th { font-size: .76rem; text-transform: uppercase; letter-spacing: .07em; color: var(--secundario-texto); background: var(--papel-2); font-weight: 700; }
 tbody th { color: var(--tinta-2); font-weight: 600; width: 34%; }
 tbody tr:last-child > * { border-bottom: 0; }
-tbody tr:hover { background: #fcf8f0; }
+tbody tr:hover { background: #f5f8fb; }
 
 /* ---------- Notas clínicas y documentos ---------- */
-.barra-nota { position: sticky; bottom: 0; z-index: 3; background: rgb(246 241 231 / .94); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: .7rem 0; border-top: 1px solid var(--linea); margin-bottom: 0; }
-.nota-clinica { padding: 1.3rem 1.5rem; border-top: 3px solid var(--esmeralda); }
-.nota-clinica h3 { font-size: .9rem; letter-spacing: .06em; margin: 1.1rem 0 .25rem; color: var(--esmeralda); }
+.barra-nota { position: sticky; bottom: 0; z-index: 3; background: rgb(243 245 248 / .94); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: .7rem 0; border-top: 1px solid var(--linea); margin-bottom: 0; }
+.nota-clinica { padding: 1.3rem 1.5rem; border-top: 3px solid var(--primario); }
+.nota-clinica h3 { font-size: .9rem; letter-spacing: .06em; margin: 1.1rem 0 .25rem; color: var(--primario); }
 .nota-clinica p { margin: .2rem 0; }
 .nota-clinica .bloque:first-child h3 { margin-top: 0; }
 .hoja { padding: 1.4rem 1.7rem; margin: 1rem 0; }
-.documento .membrete { border-bottom: 1.5px solid var(--dorado); padding-bottom: .6rem; margin-bottom: .9rem; font-size: .92rem; }
-.documento .membrete strong { font: 600 1.15rem var(--serif); color: var(--esmeralda); }
+.documento .membrete { border-bottom: 1.5px solid var(--acento); padding-bottom: .6rem; margin-bottom: .9rem; font-size: .92rem; }
+.documento .membrete strong { font: 600 1.15rem var(--serif); color: var(--primario); }
 .documento h3 { font-size: .98rem; margin: .9rem 0 .2rem; }
 .documento p { margin: .15rem 0; }
 .salto { break-after: page; page-break-after: always; }
 
-/* PEN-031: Subjetivo de la consulta anterior, distinto del nuevo (salvia, cursiva). */
-.caja.previo { background: var(--salvia-suave); border: 1px solid #c4d6d7; border-left: 5px solid var(--salvia); box-shadow: none; color: var(--salvia-texto); }
-.caja.previo strong { display: block; font-size: .78rem; letter-spacing: .07em; text-transform: uppercase; color: var(--salvia-texto); }
-.caja.previo p { font-style: italic; color: var(--salvia-texto); font-size: .95rem; margin: .35rem 0 0; white-space: pre-line; }
+/* PEN-031: Subjetivo de la consulta anterior, distinto del nuevo (azul claro, cursiva). */
+.caja.previo { background: var(--secundario-suave); border: 1px solid #c8dbe7; border-left: 5px solid var(--secundario); box-shadow: none; color: var(--secundario-texto); }
+.caja.previo strong { display: block; font-size: .78rem; letter-spacing: .07em; text-transform: uppercase; color: var(--secundario-texto); }
+.caja.previo p { font-style: italic; color: var(--secundario-texto); font-size: .95rem; margin: .35rem 0 0; white-space: pre-line; }
 
 /* M03.06.C07 / M04.01: alergias positivas en rojo (también al imprimir). */
 .alergia-positiva, .alergia-positiva strong { color: var(--rojo) !important; font-weight: 700; }
 .nota-clinica p.alergia-positiva, .documento p.alergia-positiva { background: var(--rojo-suave); border-radius: 6px; padding: .1rem .4rem; margin-left: -.4rem; }
 
 /* ---------- Pantallas de entrada (sin sesión) ---------- */
-body:has(#barra[hidden]) { background: radial-gradient(circle at 100% 0, var(--crema-2) 0 18rem, transparent 18.1rem), var(--crema); }
+body:has(#barra[hidden]) { background: radial-gradient(circle at 100% 0, var(--fondo-2) 0 18rem, transparent 18.1rem), var(--fondo); }
 body:has(#barra[hidden]) main { max-width: 34rem; padding-top: 3.2rem; position: relative; }
-body:has(#barra[hidden]) main::before { /* arco dorado de marca */
+body:has(#barra[hidden]) main::before { /* círculo de marca */
   content: "Ψ"; display: grid; place-items: center; width: 4.6rem; height: 4.6rem; margin-bottom: 1.2rem; border-radius: 50%;
-  background: var(--esmeralda); color: var(--dorado); font: 400 2.3rem/1 var(--serif);
-  box-shadow: 0 0 0 4px var(--crema), 0 0 0 5.5px var(--dorado);
+  background: var(--primario); color: var(--acento); font: 400 2.3rem/1 var(--serif);
+  box-shadow: 0 0 0 4px var(--fondo), 0 0 0 5.5px var(--acento);
 }
 body:has(#barra[hidden]) .caja button { width: 100%; }
 
