@@ -45,10 +45,7 @@ header {
   border-bottom: 2px solid var(--acento);
 }
 header > strong { font: 600 1.25rem/1 var(--serif); letter-spacing: .14em; color: var(--fondo); display: inline-flex; align-items: center; gap: .45rem; }
-header > strong::before {
-  content: "Ψ"; display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%;
-  border: 1.5px solid var(--acento); color: var(--acento); font: 400 1.05rem/1 var(--serif); letter-spacing: 0;
-}
+header > strong::before { content: ""; width: 2rem; height: 2rem; border-radius: 7px; background: url(icons/icono.svg) center / cover no-repeat; flex: none; }
 nav { display: flex; flex-wrap: wrap; gap: .2rem; order: 4; flex: 1 0 100%; margin-top: .1rem; }
 #estado { margin-left: auto; }
 nav button {
@@ -188,10 +185,9 @@ tbody tr:hover { background: #f5f8fb; }
 /* ---------- Pantallas de entrada (sin sesión) ---------- */
 body:has(#barra[hidden]) { background: radial-gradient(circle at 100% 0, var(--fondo-2) 0 18rem, transparent 18.1rem), var(--fondo); }
 body:has(#barra[hidden]) main { max-width: 34rem; padding-top: 3.2rem; position: relative; }
-body:has(#barra[hidden]) main::before { /* círculo de marca */
-  content: "Ψ"; display: grid; place-items: center; width: 4.6rem; height: 4.6rem; margin-bottom: 1.2rem; border-radius: 50%;
-  background: var(--primario); color: var(--acento); font: 400 2.3rem/1 var(--serif);
-  box-shadow: 0 0 0 4px var(--fondo), 0 0 0 5.5px var(--acento);
+body:has(#barra[hidden]) main::before { /* logo */
+  content: ""; display: block; width: 4.6rem; height: 4.6rem; margin-bottom: 1.2rem; border-radius: 22%;
+  background: url(icons/icono.svg) center / cover no-repeat; box-shadow: 0 4px 14px rgb(31 58 95 / .2);
 }
 body:has(#barra[hidden]) .caja button { width: 100%; }
 
