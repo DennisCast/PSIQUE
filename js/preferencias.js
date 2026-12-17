@@ -40,6 +40,8 @@ export function preferenciasIniciales() {
     politicas: '',
     abreviaturas: { ...ABREVIATURAS },
     bloqueoMinutos: 10,
+    // E7 (M16): botones "Redactar con Claude" por copiar y pegar.
+    ia: { activa: true },
     // M05.01: medicamentos propios además del catálogo inicial. [genérico, mg, forma, vía, grupo, controlado]
     medicamentos: [],
     // M07.04.E01 (propuestos; Dennis ajusta). med = genérico o grupo del catálogo.
