@@ -9,6 +9,7 @@ import * as S from './nota-sub.js';
 import * as A from './nota-alta.js';
 import { pendientes, textoClinimetria } from './historial.js';
 import { MOTIVOS_FIN } from './pacientes.js';
+import * as IA from './ia.js';
 
 // ---------- acceso por ruta "a.b.c" ----------
 const get = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
@@ -56,7 +57,75 @@ function area(p, t, { fill = [], plantilla = null, alto = 5 } = {}) {
     ${fill.length ? `<div class="fila botones-relleno">${fill.map((o) => `<button type="button" class="chico" data-fill="${p}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>` : ''}
     <textarea id="${id}" data-c="${p}" rows="${alto}">${esc(v)}</textarea>
     <div class="fila nota"><span data-vac="${p}">${vac ? `${vac} frase(s) con ___ no aparecerán en la nota.` : ''}</span>
-    ${plantilla != null ? `<button type="button" class="chico" data-plantilla="${p}">Restaurar plantilla</button><button type="button" class="chico" data-vaciar="${p}">Vaciar</button>` : ''}</div>`;
+    ${plantilla != null ? `<button type="button" class="chico" data-plantilla="${p}">Restaurar plantilla</button><button type="button" class="chico" data-vaciar="${p}">Vaciar</button>` : ''}
+    ${ctx.prefs?.ia?.activa && IA.campoPermitido(p) && estado.ia?.campo !== p ? `<button type="button" class="chico" data-ia="${p}" data-etq="${esc(t.replace(/<[^>]*>/g, ''))}">Redactar con Claude</button>` : ''}</div>
+    ${estado.ia?.campo === p ? panelIA() : ''}`;
+}
+
+// ---------- E7 · IA de redacción por copiar y pegar (M16) ----------
+function prepararIA(campo, etiqueta, funcion) {
+  const { hc, paciente } = estado;
+  funcion ||= IA.funcionesDe(campo)[0];
+  const texto = get(hc, campo) || '';
+  const r = IA.preparar(funcion, {
+    texto, paciente, hc,
+    bloques: funcion === 'analisis' ? estado.M.generar(hc, paciente, ctx.consultorio) : [],
+    estructura: funcion === 'analisis' ? (texto.trim() || estado.M.borrador(hc, paciente)) : '',
+  });
+  estado.ia = { campo, etiqueta, funcion, preparado: r.texto, mapa: r.mapa, respuesta: '', sugerencia: null, aviso: '', vacio: funcion !== 'analisis' && !texto.trim() };
+}
+
+function panelIA() {
+  const ia = estado.ia;
+  const ops = IA.funcionesDe(ia.campo).map((f) => `<option value="${f}" ${f === ia.funcion ? 'selected' : ''}>${esc(IA.FUNCIONES[f])}</option>`).join('');
+  const sug = ia.sugerencia;
+  return `<div class="caja ia" data-panel-ia>
+    <strong>Redactar con Claude · el resultado es solo un borrador</strong>
+    <label for="ia-func">Qué hará Claude</label><select id="ia-func">${ops}</select>
+    ${ia.vacio ? '<p class="aviso">Primero escriba o dicte el texto en el campo; después vuelva a abrir este panel.</p>' : `
+    <label for="ia-texto">1. Revise lo que se copiará. Los nombres ya se cambiaron por marcas como [PACIENTE]. Borre cualquier otro dato que identifique al paciente.</label>
+    <textarea id="ia-texto" rows="8">${esc(ia.preparado)}</textarea>
+    <details><summary>Ver las instrucciones que se copian junto con el texto</summary><pre class="ia-instr">${esc(IA.instrucciones(ia.funcion, { abreviaturas: ctx.prefs.abreviaturas, etiqueta: ia.etiqueta }))}</pre></details>
+    <div class="fila"><button type="button" class="chico principal" data-ia-copiar="1">2. Copiar</button>
+      <a class="boton chico" href="${IA.URL_CLAUDE}" target="_blank" rel="noopener noreferrer">3. Abrir Claude y pegar</a></div>
+    <p id="ia-aviso" class="${ia.aviso.startsWith('Copiado') ? 'nota' : 'error'}" role="status">${esc(ia.aviso)}</p>
+    <label for="ia-resp">4. Pegue aquí la respuesta de Claude</label>
+    <textarea id="ia-resp" rows="5">${esc(ia.respuesta)}</textarea>
+    <div class="fila"><button type="button" class="chico" data-ia-leer="1">5. Ver sugerencia</button></div>
+    ${sug ? `<div class="sugerencia" role="region" aria-label="Sugerencia IA">
+      <strong>Sugerencia IA · no forma parte de la nota hasta que usted la acepte</strong>
+      <p class="ia-texto">${esc(sug.texto)}</p>
+      ${sug.observaciones ? `<p class="nota"><strong>Observaciones de Claude:</strong><br>${esc(sug.observaciones).replace(/\n/g, '<br>')}</p>` : ''}
+      ${sug.desconocidas.length ? `<p class="aviso">La respuesta trae marcas que PSIQUE no reconoce (${esc(sug.desconocidas.join(', '))}). Corríjalas después de aceptar.</p>` : ''}
+      <div class="fila"><button type="button" class="chico principal" data-ia-aceptar="1">Aceptar y reemplazar mi texto</button><button type="button" class="chico" data-ia-descartar="1">Descartar sugerencia</button></div>
+    </div>` : ''}`}
+    <div class="fila"><button type="button" class="chico" data-ia-cerrar="1">Cerrar panel</button></div>
+    <p class="nota">Antes de usarlo por primera vez: en Claude, Ajustes → Privacidad → desactive "Ayudar a mejorar Claude". Al terminar puede borrar ese chat.</p>
+  </div>`;
+}
+
+function refNota() {
+  try { return ctx.notas._ref(ctx.notas.indice.lista.find((x) => x.id === estado.nota.id) || estado.nota); } catch { return estado.nota.id; }
+}
+
+async function copiarIA(boton) {
+  const ia = estado.ia;
+  ia.preparado = $('#ia-texto').value;
+  const restos = IA.restosIdentificables(ia.preparado, estado.paciente, estado.hc);
+  if (restos.length) {
+    ia.aviso = `Todavía aparece: ${restos.join(', ')}. Bórrelo o cámbielo antes de copiar.`;
+  } else {
+    try {
+      await navigator.clipboard.writeText(IA.armarCopia(ia.funcion, ia.preparado, { abreviaturas: ctx.prefs.abreviaturas, etiqueta: ia.etiqueta }));
+      ia.aviso = 'Copiado. Abra Claude, péguelo en un chat nuevo y copie la respuesta.';
+      ctx.boveda.registrar('IA: texto desidentificado copiado para Claude', refNota(), `${IA.FUNCIONES[ia.funcion]} · ${ia.etiqueta}`).catch(() => {});
+    } catch {
+      ia.aviso = 'No se pudo copiar automáticamente. Seleccione el texto y cópielo a mano.';
+    }
+  }
+  const a = $('#ia-aviso');
+  if (a) { a.textContent = ia.aviso; a.className = ia.aviso.startsWith('Copiado') ? 'nota' : 'error'; }
+  boton.blur();
 }
 // Lista repetible: campos [k, etiqueta, tipo('text'|'select'|'chk'), opciones]
 function listaUI(p, campos, { nuevo, agregar = 'Agregar' } = {}) {
@@ -392,7 +461,7 @@ export async function pantallaHC(notaId) {
   const paciente = await ctx.pacientes.obtener(nota.pacienteId);
   if (nota.estado === 'Firmada') return pantallaNotaFirmada(nota, paciente);
   const M = MODELOS_VISTA[nota.tipo];
-  estado = { nota, paciente, hc: nota.datos, M, abiertas: new Set(M.abiertas), timer: null, modo: 'editar', guardado: '', pend: [] };
+  estado = { nota, paciente, hc: nota.datos, M, abiertas: new Set(M.abiertas), timer: null, modo: 'editar', guardado: '', pend: [], ia: null };
   if (nota.tipo === 'Nota subsecuente') {
     const h = await ctx.historial.obtener(paciente.id, paciente);
     estado.pend = pendientes(h, { paciente, reglas: ctx.prefs.vigilancia, catalogo: catalogoMeds() }).lista;
@@ -616,6 +685,12 @@ function enlazar() {
   }));
   const alCambiar = (ev) => {
     const el = ev.target;
+    if (el.closest('[data-panel-ia]')) {
+      if (el.id === 'ia-texto') estado.ia.preparado = el.value;
+      else if (el.id === 'ia-resp') estado.ia.respuesta = el.value;
+      else if (el.id === 'ia-func' && ev.type === 'change') { prepararIA(estado.ia.campo, estado.ia.etiqueta, el.value); dibujar(); }
+      return;
+    }
     let re = el.dataset.r === '1';
     if (el.dataset.c) {
       const p = el.dataset.c;
@@ -687,6 +762,20 @@ function enlazar() {
     else if (d.medida !== undefined) hc.analisis.medidas.extra.push(d.medida);
     else if (d.delExtra !== undefined) hc.analisis.medidas.extra.splice(Number(d.delExtra), 1);
     else if (d.irExp) { guardarYa().then(() => ctx.ir('expediente', estado.paciente.id)); return; }
+    else if (d.ia) { prepararIA(d.ia, d.etq); dibujar(); return; }
+    else if (d.iaCopiar) { copiarIA(b); return; }
+    else if (d.iaCerrar) { estado.ia = null; dibujar(); return; }
+    else if (d.iaLeer) {
+      estado.ia.respuesta = $('#ia-resp').value;
+      estado.ia.sugerencia = estado.ia.respuesta.trim() ? IA.leerRespuesta(estado.ia.respuesta, estado.ia.mapa) : null;
+      dibujar(); return;
+    } else if (d.iaDescartar) { estado.ia.sugerencia = null; dibujar(); return; }
+    else if (d.iaAceptar) {
+      const { campo, sugerencia, funcion, etiqueta } = estado.ia;
+      set(hc, campo, sugerencia.texto);
+      ctx.boveda.registrar('IA: sugerencia aceptada', refNota(), `${IA.FUNCIONES[funcion]} · ${etiqueta}`).catch(() => {});
+      estado.ia = null;
+    }
     else if (b.id === 'borrador') {
       if (hc.analisis.texto.trim() && !b.dataset.confirmar) { b.dataset.confirmar = '1'; b.textContent = 'Pulse otra vez para reemplazar el texto actual'; return; }
       hc.analisis.texto = estado.M.borrador(hc, estado.paciente);

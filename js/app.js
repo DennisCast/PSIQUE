@@ -433,6 +433,10 @@ function pantallaPreferencias() {
       <div id="vigilancia">${(prefs.vigilancia || []).map(filaVig).join('')}</div>
       <button type="button" class="chico" id="add-vig">Agregar recordatorio</button>
 
+      <h2>IA de redacción (Claude)</h2>
+      ${chk('ia-act', prefs.ia?.activa, 'Mostrar el botón "Redactar con Claude" en los campos de texto de las notas')}
+      <p class="nota">Funciona copiando y pegando con su suscripción de Claude. PSIQUE cambia los nombres por marcas antes de copiar y los repone al pegar la respuesta. Lo que Claude propone es un borrador: solo cuenta lo que usted acepta y firma. En Claude, desactive Ajustes → Privacidad → "Ayudar a mejorar Claude".</p>
+
       <h2>Seguridad</h2>
       <label for="bloq">Cerrar expedientes tras minutos sin uso</label>
       <input id="bloq" type="number" min="1" max="60" value="${prefs.bloqueoMinutos}">
@@ -457,6 +461,7 @@ function pantallaPreferencias() {
     prefs.politicas = $('#pol').value.trim();
     app.querySelectorAll('[data-ab]').forEach((el) => (prefs.abreviaturas[el.dataset.ab] = el.value.trim()));
     prefs.bloqueoMinutos = Math.min(60, num('#bloq', 10));
+    prefs.ia = { activa: $('#ia-act').checked };
     prefs.medicamentos = [...app.querySelectorAll('#meds-propios .item')].map((f) => {
       const v = (k) => f.querySelector(`[data-m="${k}"]`);
       return [v('g').value.trim(), v('mg').value.trim(), v('forma').value, v('via').value, v('grupo').value, v('ctl').checked];
