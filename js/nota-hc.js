@@ -533,7 +533,13 @@ export function revisarHC(hc) {
 export function aTexto(bloques) {
   return bloques.map((b) => [b.titulo, ...b.lineas].filter(Boolean).join('\n')).join('\n\n').replace(/\*\*(.+?)\*\*/g, '$1');
 }
+// M03.06.C07 / M04.01: renglón de alergias con alguna alergia (no "negadas") → se destaca en rojo.
+export function alergiaPositiva(linea) {
+  const m = /^(?:•\s*)?(?:\*\*)?Alergias:(?:\*\*)?\s*(.*)$/i.exec(String(linea).trim());
+  return !!m && !!m[1].trim() && !/^negad/i.test(m[1].trim());
+}
+
 export function aHTML(bloques, { esc, firma = '' }) {
   const neg = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-  return bloques.map((b) => `<section class="bloque">${b.titulo ? `<h3>${esc(b.titulo)}</h3>` : ''}${b.lineas.map((l) => `<p>${neg(l)}</p>`).join('')}${b.firma && firma ? `<img class="firma" src="${esc(firma)}" alt="Firma">` : ''}</section>`).join('');
+  return bloques.map((b) => `<section class="bloque">${b.titulo ? `<h3>${esc(b.titulo)}</h3>` : ''}${b.lineas.map((l) => `<p${alergiaPositiva(l) ? ' class="alergia-positiva"' : ''}>${neg(l)}</p>`).join('')}${b.firma && firma ? `<img class="firma" src="${esc(firma)}" alt="Firma">` : ''}</section>`).join('');
 }

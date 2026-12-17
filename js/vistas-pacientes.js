@@ -31,7 +31,7 @@ export function pantallaPacientes(arg = {}) {
       ? `<table class="stack"><thead><tr><th>Exp.</th><th>Nombre</th><th>Edad</th><th>Estado</th><th>Última consulta</th></tr></thead><tbody>
         ${lista.map((r) => `<tr><td>${r.expediente}</td>
           <td><button type="button" class="enlace" data-id="${esc(r.id)}">${esc(nombreCompleto(r))}</button></td>
-          <td>${edad(r.nacimiento)}</td>
+          <td>${edad(r.nacimiento)} años</td>
           <td>${esc(r.estado)}${alerta.has(r.id) ? ' · <strong>6 meses sin consulta</strong>' : ''}${pend.has(r.id) ? ' · <strong>pendientes</strong>' : ''}</td>
           <td>${r.ultimaConsulta ? esc(fechaCorta(r.ultimaConsulta)) : '—'}</td></tr>`).join('')}
         </tbody></table>`

@@ -457,7 +457,7 @@ function secSubP() {
 
 function secSubS() {
   const s = estado.hc.s, pa = estado.hc.padecimiento, prev = estado.hc.previo;
-  return `${prev.subjetivo ? `<div class="caja"><strong>Subjetivo anterior (solo guía):</strong><p class="nota">${esc(prev.subjetivo)}</p></div>` : ''}
+  return `${prev.subjetivo ? `<div class="caja previo" role="note"><strong>Subjetivo de la consulta anterior · solo guía, no se copia a la nota</strong><p>${esc(prev.subjetivo)}</p></div>` : ''}
     ${area('s.evolucion', 'Evolución desde la última consulta (mejoría, persistencia, síntomas nuevos; citas con (paciente) o (familiar))', { alto: 4 })}
     <div class="fila">${sel('s.apego', 'Apego al tratamiento', ['adecuado', 'parcial', 'nulo'], { vacio: '— (sin tratamiento)', r: true })}
     ${s.apego && s.apego !== 'adecuado' ? `<label class="corto crece">Motivo <input type="text" data-c="s.apegoMotivo" value="${esc(s.apegoMotivo)}" placeholder="olvidos"></label>` : ''}</div>
